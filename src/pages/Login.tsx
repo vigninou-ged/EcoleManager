@@ -1,0 +1,170 @@
+import { useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { GraduationCap, Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/contexts/AuthContext";
+import type { UserRole } from "@/api/types";
+import { toast } from "sonner";
+
+export default function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
+
+  const getDefaultRoute = (role: UserRole): string => {
+    const routes: Record<UserRole, string> = {
+      admin: "/dashboard",
+      teacher: "/teacher",
+      parent: "/parent",
+      student: "/student/me",
+      accountant: "/accountant",
+      director: "/director",
+      superadmin: "/super-admin",
+    };
+    return routes[role] || "/dashboard";
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password.trim()) {
+      toast.error("Veuillez remplir tous les champs");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await login(email, password);
+      // Retrieve user to get role for redirect
+      const token = localStorage.getItem("access_token");
+      if (token) {
+        const userId = token.split("_")[2]; // mock token format
+        const roleMap: Record<string, UserRole> = { u1: "admin", u2: "teacher", u3: "parent", u4: "student", u5: "accountant", u6: "director", u7: "superadmin" };
+        const role = roleMap[userId] || "admin";
+        navigate(from || getDefaultRoute(role), { replace: true });
+      }
+      toast.success("Connexion réussie");
+    } catch (err: any) {
+      toast.error(err.message || "Erreur de connexion");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Demo quick login
+  const quickLogin = async (email: string, password: string) => {
+    setEmail(email);
+    setPassword(password);
+    setIsSubmitting(true);
+    try {
+      await login(email, password);
+      const token = localStorage.getItem("access_token");
+      if (token) {
+        const userId = token.split("_")[2];
+        const roleMap: Record<string, UserRole> = { u1: "admin", u2: "teacher", u3: "parent", u4: "student", u5: "accountant", u6: "director", u7: "superadmin" };
+        const role = roleMap[userId] || "admin";
+        navigate(getDefaultRoute(role), { replace: true });
+      }
+      toast.success("Connexion réussie");
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center">
+              <GraduationCap className="w-6 h-6 text-primary-foreground" />
+            </div>
+            <span className="font-bold text-2xl text-foreground">ÉcoleManager</span>
+          </div>
+          <p className="text-muted-foreground">Connectez-vous à votre espace</p>
+        </div>
+
+        <div className="glass-card p-8">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <Label htmlFor="email">Email</Label>
+              <div className="relative mt-1.5">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="votre@email.fr"
+                  className="pl-9"
+                  autoComplete="email"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="password">Mot de passe</Label>
+              <div className="relative mt-1.5">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="pl-9 pr-9"
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? "Connexion..." : "Se connecter"}
+            </Button>
+          </form>
+        </div>
+
+        {/* Demo credentials */}
+        <div className="glass-card p-6 mt-4">
+          <p className="text-xs text-muted-foreground mb-3 font-medium">Accès rapide (démo) :</p>
+          <div className="grid grid-cols-3 gap-2">
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("admin@ecole.fr", "admin123")}>
+              Admin
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("leclerc@ecole.fr", "teacher123")}>
+              Enseignant
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("fatou@parent.fr", "parent123")}>
+              Parent
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("aminata@ecole.fr", "student123")}>
+              Élève
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("comptable@ecole.fr", "comptable123")}>
+              Comptable
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("directeur@ecole.fr", "directeur123")}>
+              Directeur
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("superadmin@ecole.fr", "super123")}>
+              Super Admin
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

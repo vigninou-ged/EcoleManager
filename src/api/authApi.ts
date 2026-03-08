@@ -1,0 +1,74 @@
+import apiClient from "./client";
+import type { LoginRequest, LoginResponse, User } from "./types";
+
+const USE_MOCK = !import.meta.env.VITE_API_BASE_URL;
+
+// Mock users for development
+const mockUsers: (User & { password: string })[] = [
+  { id: "u1", email: "admin@ecole.fr", name: "Admin Général", role: "admin", is_active: true, password: "admin123" },
+  { id: "u2", email: "leclerc@ecole.fr", name: "M. Leclerc", role: "teacher", is_active: true, password: "teacher123" },
+  { id: "u3", email: "fatou@parent.fr", name: "Fatou Diallo", role: "parent", is_active: true, password: "parent123" },
+  { id: "u4", email: "aminata@ecole.fr", name: "Aminata Diallo", role: "student", is_active: true, password: "student123" },
+  { id: "u5", email: "comptable@ecole.fr", name: "Mme Niang", role: "accountant", is_active: true, password: "comptable123" },
+  { id: "u6", email: "directeur@ecole.fr", name: "M. Diop", role: "director", is_active: true, password: "directeur123" },
+  { id: "u7", email: "superadmin@ecole.fr", name: "Super Admin", role: "superadmin", is_active: true, password: "super123" },
+];
+
+export const authApi = {
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
+    if (USE_MOCK) {
+      const user = mockUsers.find(
+        u => u.email === credentials.email && u.password === credentials.password
+      );
+      if (!user) {
+        throw new Error("Email ou mot de passe incorrect");
+      }
+      const { password, ...userWithoutPassword } = user;
+      const tokens = {
+        access: `mock_access_${user.id}_${Date.now()}`,
+        refresh: `mock_refresh_${user.id}_${Date.now()}`,
+      };
+      return { ...tokens, user: userWithoutPassword };
+    }
+    return apiClient.post<LoginResponse>("/auth/token/", credentials);
+  },
+
+  async getMe(): Promise<User> {
+    if (USE_MOCK) {
+      const token = localStorage.getItem("access_token");
+      if (!token) throw new Error("Non authentifié");
+      const userId = token.split("_")[2];
+      const user = mockUsers.find(u => u.id === userId);
+      if (!user) throw new Error("Utilisateur non trouvé");
+      const { password, ...userWithoutPassword } = user;
+      return userWithoutPassword;
+    }
+    return apiClient.get<User>("/auth/me/");
+  },
+
+  async logout(): Promise<void> {
+    const refreshToken = localStorage.getItem("refresh_token");
+    if (!USE_MOCK && refreshToken) {
+      try {
+        await apiClient.post("/auth/token/blacklist/", { refresh: refreshToken });
+      } catch {
+        // Ignore logout errors
+      }
+    }
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+  },
+
+  async register(data: { email: string; password: string; name: string; role: string }): Promise<User> {
+    return apiClient.post<User>("/auth/register/", data);
+  },
+
+  async resetPassword(email: string): Promise<void> {
+    if (USE_MOCK) return;
+    await apiClient.post("/auth/password-reset/", { email });
+  },
+
+  async confirmResetPassword(token: string, password: string): Promise<void> {
+    await apiClient.post("/auth/password-reset/confirm/", { token, password });
+  },
+};
