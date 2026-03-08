@@ -60,6 +60,7 @@ export const evaluationDocsApi = {
       localDocs.push(newDoc);
       return newDoc;
     }
+    // Backend expects evaluation (FK), doc_type; serializer maps from evaluation_id, file_type
     return apiClient.post<EvaluationDocument>("/evaluation-docs/", data);
   },
 

@@ -35,6 +35,7 @@ import LevelsClasses from "./pages/LevelsClasses";
 import Schedule from "./pages/Schedule";
 import NotificationCenter from "./pages/NotificationCenter";
 import Payments from "./pages/Payments";
+import Messaging from "./pages/Messaging";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -85,6 +86,7 @@ const App = () => (
               <Route path="/schedule" element={<ProtectedRoute allowedRoles={["admin", "teacher", "student"]}><Schedule /></ProtectedRoute>} />
               <Route path="/notifications" element={<ProtectedRoute allowedRoles={["admin", "teacher", "parent", "student", "accountant", "director"]}><NotificationCenter /></ProtectedRoute>} />
               <Route path="/payments" element={<ProtectedRoute allowedRoles={["admin", "accountant", "superadmin"]}><Payments /></ProtectedRoute>} />
+              <Route path="/messaging" element={<ProtectedRoute allowedRoles={["admin", "teacher", "parent", "student", "director"]}><Messaging /></ProtectedRoute>} />
 
               <Route path="*" element={<NotFound />} />
             </Routes>

@@ -33,7 +33,7 @@ export const globalNotificationsApi = {
       if (params?.read === "false") result = result.filter(n => !n.read);
       return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
-    const response = await apiClient.get<PaginatedResponse<GlobalNotification>>("/notifications/global/", params as Record<string, string>);
+    const response = await apiClient.get<PaginatedResponse<GlobalNotification>>("/notifications/", params as Record<string, string>);
     return response.results ?? (response as unknown as GlobalNotification[]);
   },
 
@@ -52,7 +52,7 @@ export const globalNotificationsApi = {
       localNotifications.forEach(n => { if (n.user_id === userId) n.read = true; });
       return;
     }
-    return apiClient.post(`/notifications/mark-all-read/`, { user_id: userId });
+    return apiClient.post(`/notifications/mark_all_read/`, { user_id: userId });
   },
 
   async getUnreadCount(userId: string): Promise<number> {

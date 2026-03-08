@@ -8,7 +8,8 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from django.db.models import Avg
+from django.db.models import Avg, Sum, Q, F
+from django.utils import timezone
 
 from .middleware import get_current_school
 from .models import (
@@ -16,6 +17,7 @@ from .models import (
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
     Absence, Schedule, Deliberation, Announcement, LibraryResource,
     Notification, Payment, PaymentReceipt,
+    Conversation, ConversationParticipant, Message,
 )
 from .serializers import (
     SchoolSerializer, UserRoleSerializer, UserSerializer, LoginSerializer,
@@ -25,6 +27,7 @@ from .serializers import (
     AbsenceSerializer, ScheduleSerializer, DeliberationSerializer,
     AnnouncementSerializer, LibraryResourceSerializer,
     NotificationSerializer, PaymentSerializer, PaymentReceiptSerializer,
+    ConversationSerializer, MessageSerializer, CreateConversationSerializer, ContactSerializer,
 )
 
 
@@ -106,6 +109,23 @@ def register_view(request):
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
+@api_view(['POST'])
+@permission_classes([permissions.AllowAny])
+def password_reset_view(request):
+    """POST /api/auth/password-reset/ — Initiate password reset."""
+    email = request.data.get('email')
+    # In production, send email. For now, just acknowledge.
+    return Response({'detail': 'Si un compte existe avec cet email, un lien de réinitialisation a été envoyé.'})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.AllowAny])
+def password_reset_confirm_view(request):
+    """POST /api/auth/password-reset/confirm/ — Confirm password reset."""
+    # Placeholder for production implementation
+    return Response({'detail': 'Mot de passe réinitialisé avec succès.'})
+
+
 # ─── Schools ─────────────────────────────────────────────────
 
 class SchoolViewSet(viewsets.ModelViewSet):
@@ -132,6 +152,28 @@ class AcademicYearViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = AcademicYear.objects.all()
     filterset_fields = ['is_active', 'archived']
 
+    @action(detail=True, methods=['post'])
+    def activate(self, request, pk=None):
+        """POST /api/academic-years/{id}/activate/ — Activate this year, deactivate others."""
+        year = self.get_object()
+        school = get_current_school()
+        if school:
+            AcademicYear.objects.filter(school=school, is_active=True).update(is_active=False)
+        else:
+            AcademicYear.all_objects.filter(is_active=True).update(is_active=False)
+        year.is_active = True
+        year.save()
+        return Response(AcademicYearSerializer(year).data)
+
+    @action(detail=True, methods=['post'])
+    def archive(self, request, pk=None):
+        """POST /api/academic-years/{id}/archive/ — Archive this year."""
+        year = self.get_object()
+        year.archived = True
+        year.is_active = False
+        year.save()
+        return Response(AcademicYearSerializer(year).data)
+
 
 class LevelViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = LevelSerializer
@@ -156,6 +198,14 @@ class StudentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = Student.objects.all()
     filterset_fields = ['current_class', 'parent']
     search_fields = ['name', 'email']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Support parent_id filter from frontend
+        parent_id = self.request.query_params.get('parent_id')
+        if parent_id:
+            qs = qs.filter(parent_id=parent_id)
+        return qs
 
     @action(detail=True, methods=['get'])
     def average(self, request, pk=None):
@@ -188,11 +238,29 @@ class EvaluationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = Evaluation.objects.all()
     filterset_fields = ['student', 'subject', 'term', 'type']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Support frontend param names: student_id, subject_id
+        student_id = self.request.query_params.get('student_id')
+        subject_id = self.request.query_params.get('subject_id')
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+        if subject_id:
+            qs = qs.filter(subject_id=subject_id)
+        return qs
+
 
 class EvaluationDocumentViewSet(viewsets.ModelViewSet):
     serializer_class = EvaluationDocumentSerializer
     queryset = EvaluationDocument.objects.all()
     filterset_fields = ['evaluation']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        evaluation_id = self.request.query_params.get('evaluation_id')
+        if evaluation_id:
+            qs = qs.filter(evaluation_id=evaluation_id)
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(uploaded_by=self.request.user)
@@ -205,17 +273,56 @@ class AbsenceViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = Absence.objects.all()
     filterset_fields = ['student', 'date']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        student_id = self.request.query_params.get('student_id')
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+        return qs
+
 
 class ScheduleViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = ScheduleSerializer
     queryset = Schedule.objects.all()
     filterset_fields = ['class_obj', 'teacher', 'day']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Support frontend param names
+        class_id = self.request.query_params.get('class_id')
+        teacher_id = self.request.query_params.get('teacher_id')
+        if class_id:
+            qs = qs.filter(class_obj_id=class_id)
+        if teacher_id:
+            qs = qs.filter(teacher_id=teacher_id)
+        return qs
+
 
 class DeliberationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = DeliberationSerializer
     queryset = Deliberation.objects.all()
     filterset_fields = ['class_obj', 'term']
+
+    @action(detail=False, methods=['post'])
+    def validate(self, request):
+        """POST /api/deliberations/validate/ — Validate a deliberation."""
+        class_name = request.data.get('class_name')
+        term = request.data.get('term')
+        school = get_current_school()
+        try:
+            class_obj = Class.objects.get(name=class_name)
+        except Class.DoesNotExist:
+            return Response({'detail': 'Classe non trouvée'}, status=status.HTTP_404_NOT_FOUND)
+
+        delib, created = Deliberation.objects.get_or_create(
+            class_obj=class_obj, term=term,
+            defaults={'school': school, 'validated': True, 'validated_at': timezone.now()}
+        )
+        if not created:
+            delib.validated = True
+            delib.validated_at = timezone.now()
+            delib.save()
+        return Response(DeliberationSerializer(delib).data)
 
 
 class AnnouncementViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
@@ -232,6 +339,13 @@ class LibraryResourceViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = LibraryResource.objects.all()
     filterset_fields = ['subject']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        subject_id = self.request.query_params.get('subject_id')
+        if subject_id:
+            qs = qs.filter(subject_id=subject_id)
+        return qs
+
     def perform_create(self, serializer):
         school = get_current_school()
         serializer.save(uploaded_by=self.request.user, school=school)
@@ -243,13 +357,30 @@ class NotificationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     filterset_fields = ['read', 'type']
 
     def get_queryset(self):
-        return Notification.objects.filter(user=self.request.user)
+        qs = Notification.objects.filter(user=self.request.user)
+        # Support user_id filter for admin views
+        user_id = self.request.query_params.get('user_id')
+        if user_id:
+            qs = Notification.objects.filter(user_id=user_id)
+        user_role = self.request.query_params.get('user_role')
+        if user_role:
+            role_user_ids = UserRole.objects.filter(role=user_role).values_list('user_id', flat=True)
+            qs = qs.filter(user_id__in=role_user_ids)
+        return qs
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=['post'], url_path='mark_all_read')
     def mark_all_read(self, request):
         """POST /api/notifications/mark_all_read/"""
-        Notification.objects.filter(user=request.user, read=False).update(read=True)
+        user_id = request.data.get('user_id', request.user.id)
+        Notification.objects.filter(user_id=user_id, read=False).update(read=True)
         return Response({'status': 'ok'})
+
+    @action(detail=False, methods=['get'], url_path='unread-count')
+    def unread_count(self, request):
+        """GET /api/notifications/unread-count/?user_id=xxx"""
+        user_id = request.query_params.get('user_id', request.user.id)
+        count = Notification.objects.filter(user_id=user_id, read=False).count()
+        return Response({'count': count})
 
 
 class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
@@ -257,7 +388,17 @@ class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = Payment.objects.all()
     filterset_fields = ['student', 'status', 'type']
 
-    @action(detail=True, methods=['post'])
+    def get_queryset(self):
+        qs = super().get_queryset()
+        student_id = self.request.query_params.get('student_id')
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+        class_name = self.request.query_params.get('class_name')
+        if class_name:
+            qs = qs.filter(student__current_class__name=class_name)
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='record_payment')
     def record_payment(self, request, pk=None):
         """POST /api/payments/{id}/record_payment/ — Enregistrer un paiement partiel/total."""
         payment = self.get_object()
@@ -265,18 +406,141 @@ class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
         payment.amount_paid += float(amount)
         if payment.amount_paid >= payment.amount:
             payment.status = 'paid'
-            from django.utils import timezone
             payment.paid_at = timezone.now()
         elif payment.amount_paid > 0:
             payment.status = 'partial'
         payment.save()
         return Response(PaymentSerializer(payment).data)
 
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        """GET /api/payments/stats/ — Payment statistics."""
+        qs = self.get_queryset()
+        total_expected = qs.aggregate(total=Sum('amount'))['total'] or 0
+        total_collected = qs.aggregate(total=Sum('amount_paid'))['total'] or 0
+        total_pending = float(total_expected) - float(total_collected)
+        overdue_count = qs.filter(status='overdue').count()
+        return Response({
+            'total_expected': float(total_expected),
+            'total_collected': float(total_collected),
+            'total_pending': total_pending,
+            'overdue_count': overdue_count,
+        })
+
 
 class PaymentReceiptViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentReceiptSerializer
     queryset = PaymentReceipt.objects.all()
     filterset_fields = ['payment']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        payment_id = self.request.query_params.get('payment_id')
+        if payment_id:
+            qs = qs.filter(payment_id=payment_id)
+        return qs
+
+
+# ─── Messagerie interne ──────────────────────────────────────
+
+class ConversationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
+    serializer_class = ConversationSerializer
+    queryset = Conversation.objects.all()
+
+    def get_queryset(self):
+        """Retourne uniquement les conversations dont l'utilisateur est participant."""
+        return Conversation.objects.filter(
+            conversation_participants__user=self.request.user
+        ).distinct()
+
+    def create(self, request, *args, **kwargs):
+        """POST /api/messaging/conversations/ — Créer une conversation."""
+        serializer = CreateConversationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        school = get_current_school()
+        conv = Conversation.objects.create(subject=data['subject'], school=school)
+
+        # Add creator as participant
+        ConversationParticipant.objects.create(conversation=conv, user=request.user)
+        # Add other participants
+        for uid in data['participant_ids']:
+            try:
+                user = User.objects.get(id=uid)
+                ConversationParticipant.objects.get_or_create(conversation=conv, user=user)
+            except User.DoesNotExist:
+                pass
+
+        # Create initial message
+        Message.objects.create(
+            conversation=conv, sender=request.user,
+            content=data['initial_message'], school=school, read=True,
+        )
+        conv.refresh_from_db()
+        return Response(
+            ConversationSerializer(conv, context={'request': request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=['get', 'post'], url_path='messages')
+    def messages(self, request, pk=None):
+        """GET/POST /api/messaging/conversations/{id}/messages/"""
+        conv = self.get_object()
+        if request.method == 'GET':
+            msgs = conv.messages.all()
+            return Response(MessageSerializer(msgs, many=True, context={'request': request}).data)
+        # POST
+        content = request.data.get('content', '')
+        school = get_current_school()
+        msg = Message.objects.create(
+            conversation=conv, sender=request.user,
+            content=content, school=school, read=True,
+        )
+        conv.save()  # bump updated_at
+        msg_data = MessageSerializer(msg, context={'request': request}).data
+
+        # ─── WebSocket broadcast to all participants ─────────
+        self._broadcast_new_message(conv, msg_data)
+
+        return Response(msg_data, status=status.HTTP_201_CREATED)
+
+    def _broadcast_new_message(self, conv, msg_data):
+        """Send real-time notification to all conversation participants via Channels."""
+        try:
+            from channels.layers import get_channel_layer
+            from asgiref.sync import async_to_sync
+            channel_layer = get_channel_layer()
+            if channel_layer is None:
+                return
+            participants = conv.conversation_participants.select_related('user').all()
+            for participant in participants:
+                group_name = f"user_{participant.user_id}"
+                async_to_sync(channel_layer.group_send)(group_name, {
+                    "type": "new_message",
+                    "message": msg_data,
+                })
+        except Exception:
+            pass  # Graceful degradation if Channels not available
+
+    @action(detail=True, methods=['post'], url_path='read')
+    def mark_read(self, request, pk=None):
+        """POST /api/messaging/conversations/{id}/read/"""
+        conv = self.get_object()
+        conv.messages.filter(read=False).exclude(sender=request.user).update(read=True)
+        return Response({'status': 'ok'})
+
+
+@api_view(['GET'])
+def messaging_contacts(request):
+    """GET /api/messaging/contacts/ — Tous les utilisateurs contactables de l'école."""
+    school = get_current_school()
+    if school:
+        roles = UserRole.objects.filter(school=school).select_related('user')
+    else:
+        roles = UserRole.objects.all().select_related('user')
+    serializer = ContactSerializer(roles, many=True, context={'request': request})
+    return Response(serializer.data)
 
 
 # ─── Statistics ──────────────────────────────────────────────

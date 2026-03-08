@@ -16,5 +16,11 @@ export { libraryApi } from "./libraryApi";
 export { evaluationDocsApi } from "./evaluationDocsApi";
 export { globalNotificationsApi } from "./globalNotificationsApi";
 export { paymentsApi } from "./paymentsApi";
+export { evaluationsApi } from "./evaluationsApi";
+export { academicYearsApi } from "./academicYearsApi";
+export { levelsApi } from "./levelsApi";
+export { schedulesApi } from "./schedulesApi";
+export { deliberationsApi } from "./deliberationsApi";
+export { messagingApi } from "./messagingApi";
 
 export type * from "./types";

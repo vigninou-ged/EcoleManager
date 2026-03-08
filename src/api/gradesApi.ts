@@ -4,6 +4,7 @@ import { grades as mockGrades } from "@/data/mockData";
 
 const USE_MOCK = !import.meta.env.VITE_API_BASE_URL;
 
+// NOTE: The backend uses /evaluations/ not /grades/. The Grade type maps to Evaluation on backend.
 export const gradesApi = {
   async getAll(params?: { student_id?: string; subject_id?: string; term?: string }): Promise<Grade[]> {
     if (USE_MOCK) {
@@ -20,7 +21,7 @@ export const gradesApi = {
       if (params?.term && params.term !== "all") result = result.filter(g => g.term === parseInt(params.term!));
       return result;
     }
-    const response = await apiClient.get<PaginatedResponse<Grade>>("/grades/", params as Record<string, string>);
+    const response = await apiClient.get<PaginatedResponse<Grade>>("/evaluations/", params as Record<string, string>);
     return response.results ?? (response as unknown as Grade[]);
   },
 
@@ -42,14 +43,14 @@ export const gradesApi = {
       };
       return newGrade;
     }
-    return apiClient.post<Grade>("/grades/", data);
+    return apiClient.post<Grade>("/evaluations/", data);
   },
 
   async update(id: string, data: Partial<CreateGradeRequest>): Promise<Grade> {
-    return apiClient.put<Grade>(`/grades/${id}/`, data);
+    return apiClient.put<Grade>(`/evaluations/${id}/`, data);
   },
 
   async delete(id: string): Promise<void> {
-    return apiClient.delete(`/grades/${id}/`);
+    return apiClient.delete(`/evaluations/${id}/`);
   },
 };

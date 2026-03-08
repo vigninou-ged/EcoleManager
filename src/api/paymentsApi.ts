@@ -76,7 +76,7 @@ export const paymentsApi = {
       localReceipts.push(receipt);
       return { ...payment };
     }
-    return apiClient.post<Payment>(`/payments/${data.payment_id}/record/`, { amount: data.amount });
+    return apiClient.post<Payment>(`/payments/${data.payment_id}/record_payment/`, { amount: data.amount });
   },
 
   async getReceipts(paymentId: string): Promise<PaymentReceipt[]> {

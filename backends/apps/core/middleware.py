@@ -1,8 +1,15 @@
 """
 Tenant middleware — Injecte l'école courante dans le thread local
 à partir du header X-School-ID ou du premier rôle de l'utilisateur.
+
+Also includes JWT auth middleware for WebSocket (Django Channels).
 """
 import threading
+from urllib.parse import parse_qs
+
+from channels.db import database_sync_to_async
+from channels.middleware import BaseMiddleware
+from django.contrib.auth.models import AnonymousUser
 
 _thread_local = threading.local()
 
@@ -49,3 +56,39 @@ class TenantMiddleware:
         response = self.get_response(request)
         _thread_local.school = None
         return response
+
+
+# ─── WebSocket JWT Authentication Middleware ─────────────────
+
+@database_sync_to_async
+def get_user_from_token(token_str):
+    """Validate a JWT access token and return the associated user."""
+    try:
+        from rest_framework_simplejwt.tokens import AccessToken
+        from django.contrib.auth.models import User
+        token = AccessToken(token_str)
+        user_id = token['user_id']
+        return User.objects.get(id=user_id)
+    except Exception:
+        return AnonymousUser()
+
+
+class JWTAuthMiddleware(BaseMiddleware):
+    """
+    Channels middleware that authenticates WebSocket connections via JWT.
+    
+    The token is passed as a query parameter:
+        ws://host/ws/messaging/?token=<access_token>
+    """
+
+    async def __call__(self, scope, receive, send):
+        query_string = scope.get("query_string", b"").decode("utf-8")
+        params = parse_qs(query_string)
+        token = params.get("token", [None])[0]
+
+        if token:
+            scope["user"] = await get_user_from_token(token)
+        else:
+            scope["user"] = AnonymousUser()
+
+        return await super().__call__(scope, receive, send)

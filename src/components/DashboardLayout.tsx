@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, BookOpen, GraduationCap, Bell,
   FileText, Menu, X, LogOut, ChevronRight, BarChart3, Calendar,
   Megaphone, Library, BookMarked, ClipboardList, PenTool, Trophy, Scale,
-  CalendarDays, Layers, Clock, CreditCard, Building2, Briefcase
+  CalendarDays, Layers, Clock, CreditCard, Building2, Briefcase, MessageSquare
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ const navItems: NavItem[] = [
   { label: "Annonces", href: "/announcements", icon: Megaphone, roles: ["admin", "teacher", "parent", "director"] },
   { label: "Bibliothèque", href: "/library", icon: Library, roles: ["admin", "teacher", "student"] },
   { label: "Emploi du temps", href: "/schedule", icon: Clock, roles: ["admin", "teacher", "student"] },
+  { label: "Messagerie", href: "/messaging", icon: MessageSquare, roles: ["admin", "teacher", "parent", "student", "director"] },
   { label: "Années scolaires", href: "/academic-years", icon: CalendarDays, roles: ["admin"] },
   { label: "Niveaux & Classes", href: "/levels-classes", icon: Layers, roles: ["admin"] },
   { label: "Statistiques", href: "/statistics", icon: BarChart3, roles: ["admin", "director", "superadmin"] },
