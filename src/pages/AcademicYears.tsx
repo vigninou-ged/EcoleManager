@@ -30,7 +30,7 @@ export default function AcademicYears() {
   const activeYear = years.find(y => y.is_active);
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div className="flex items-center justify-between">
           <div>

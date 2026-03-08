@@ -29,11 +29,10 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 interface NotificationCenterProps {
-  role?: "admin" | "teacher" | "parent" | "student";
   userId?: string;
 }
 
-export default function NotificationCenter({ role = "parent", userId = "p1" }: NotificationCenterProps) {
+export default function NotificationCenter({ userId = "p1" }: NotificationCenterProps) {
   const [typeFilter, setTypeFilter] = useState("all");
   const [readFilter, setReadFilter] = useState("all");
   const queryClient = useQueryClient();
@@ -81,7 +80,7 @@ export default function NotificationCenter({ role = "parent", userId = "p1" }: N
   };
 
   return (
-    <DashboardLayout role={role}>
+    <DashboardLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

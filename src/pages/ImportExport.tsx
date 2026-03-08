@@ -1,17 +1,18 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useRef } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   Upload, Download, FileText, Users, GraduationCap, CreditCard,
-  CheckCircle, XCircle, AlertTriangle, FileSpreadsheet
+  CheckCircle, XCircle,
 } from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 // ─── CSV Utilities ─────────────────────────────────────────
 function parseCSV(text: string): { headers: string[]; rows: string[][] } {
@@ -36,7 +37,23 @@ function downloadCSV(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-// ─── Validation schemas ────────────────────────────────────
+function downloadPDF(filename: string, title: string, headers: string[], rows: string[][]) {
+  const doc = new jsPDF();
+  doc.setFontSize(16);
+  doc.text(title, 14, 20);
+  doc.setFontSize(10);
+  doc.text(`Exporté le ${new Date().toLocaleDateString("fr-FR")}`, 14, 28);
+  autoTable(doc, {
+    head: [headers],
+    body: rows,
+    startY: 34,
+    styles: { fontSize: 9 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+  doc.save(filename);
+}
+
+// ─── Validation schemas (grades & payments only) ───────────
 interface ValidationResult {
   valid: boolean;
   errors: { row: number; field: string; message: string }[];
@@ -44,17 +61,6 @@ interface ValidationResult {
 }
 
 const SCHEMAS: Record<string, { headers: string[]; validate: (row: string[], idx: number) => { field: string; message: string }[] }> = {
-  students: {
-    headers: ["nom", "prenom", "email", "classe", "parent_email"],
-    validate: (row, idx) => {
-      const errors: { field: string; message: string }[] = [];
-      if (!row[0]?.trim()) errors.push({ field: "nom", message: "Nom requis" });
-      if (!row[1]?.trim()) errors.push({ field: "prenom", message: "Prénom requis" });
-      if (row[2] && !row[2].includes("@")) errors.push({ field: "email", message: "Email invalide" });
-      if (!row[3]?.trim()) errors.push({ field: "classe", message: "Classe requise" });
-      return errors;
-    },
-  },
   grades: {
     headers: ["student_email", "matiere", "note", "trimestre", "type"],
     validate: (row) => {
@@ -121,34 +127,39 @@ const MOCK_EXPORTS: Record<string, { headers: string[]; rows: string[][] }> = {
 // ─── Component ─────────────────────────────────────────────
 type DataType = "students" | "grades" | "payments";
 
-const DATA_TYPE_META: Record<DataType, { label: string; icon: React.ElementType; desc: string }> = {
-  students: { label: "Élèves", icon: Users, desc: "Importer ou exporter la liste des élèves" },
-  grades: { label: "Notes", icon: GraduationCap, desc: "Importer ou exporter les notes et évaluations" },
-  payments: { label: "Paiements", icon: CreditCard, desc: "Importer ou exporter les données de paiement" },
+const DATA_TYPE_META: Record<DataType, { label: string; icon: React.ElementType; desc: string; canImport: boolean }> = {
+  students: { label: "Élèves", icon: Users, desc: "Exporter la liste des élèves", canImport: false },
+  grades: { label: "Notes", icon: GraduationCap, desc: "Importer ou exporter les notes et évaluations", canImport: true },
+  payments: { label: "Paiements", icon: CreditCard, desc: "Importer ou exporter les données de paiement", canImport: true },
 };
 
 export default function ImportExport() {
   const [activeTab, setActiveTab] = useState<DataType>("students");
   const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importType, setImportType] = useState<DataType>("students");
+  const [importType, setImportType] = useState<DataType>("grades");
   const [parsedData, setParsedData] = useState<{ headers: string[]; rows: string[][] } | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // ── Export ──
-  const handleExport = (type: DataType) => {
+  // ── Export CSV ──
+  const handleExportCSV = (type: DataType) => {
     const data = MOCK_EXPORTS[type];
     const csv = toCSV(data.headers, data.rows);
     downloadCSV(`export_${type}_${new Date().toISOString().slice(0, 10)}.csv`, csv);
-    toast.success(`Export ${DATA_TYPE_META[type].label} téléchargé`);
+    toast.success(`Export CSV ${DATA_TYPE_META[type].label} téléchargé`);
   };
 
-  const handleDownloadTemplate = (type: DataType) => {
-    const schema = SCHEMAS[type];
-    const csv = schema.headers.join(";");
-    downloadCSV(`modele_${type}.csv`, csv);
-    toast.success("Modèle CSV téléchargé");
+  // ── Export PDF ──
+  const handleExportPDF = (type: DataType) => {
+    const data = MOCK_EXPORTS[type];
+    downloadPDF(
+      `export_${type}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      `Export ${DATA_TYPE_META[type].label}`,
+      data.headers,
+      data.rows
+    );
+    toast.success(`Export PDF ${DATA_TYPE_META[type].label} téléchargé`);
   };
 
   // ── Import ──
@@ -167,8 +178,6 @@ export default function ImportExport() {
       const text = ev.target?.result as string;
       const parsed = parseCSV(text);
       setParsedData(parsed);
-
-      // Validate
       const schema = SCHEMAS[importType];
       const errors: ValidationResult["errors"] = [];
       parsed.rows.forEach((row, idx) => {
@@ -184,7 +193,6 @@ export default function ImportExport() {
   const handleImport = async () => {
     if (!validation?.valid) return;
     setImporting(true);
-    // Simulate API call
     await new Promise(r => setTimeout(r, 1500));
     setImporting(false);
     setImportDialogOpen(false);
@@ -192,11 +200,11 @@ export default function ImportExport() {
   };
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Import / Export CSV</h1>
-          <p className="text-muted-foreground text-sm">Gérez vos données en masse via fichiers CSV</p>
+          <h1 className="text-2xl font-bold text-foreground">Import / Export</h1>
+          <p className="text-muted-foreground text-sm">Gérez vos données en masse (CSV & PDF)</p>
         </div>
 
         <Tabs value={activeTab} onValueChange={v => setActiveTab(v as DataType)}>
@@ -212,37 +220,39 @@ export default function ImportExport() {
           {(Object.entries(DATA_TYPE_META) as [DataType, typeof DATA_TYPE_META["students"]][]).map(([key, meta]) => (
             <TabsContent key={key} value={key} className="space-y-4">
               {/* Actions */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => openImportDialog(key)}>
-                  <CardContent className="p-5 flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                      <Upload className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm text-foreground">Importer {meta.label}</p>
-                      <p className="text-xs text-muted-foreground">Charger un fichier CSV</p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => handleExport(key)}>
+              <div className={`grid grid-cols-1 gap-4 ${meta.canImport ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                {meta.canImport && (
+                  <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => openImportDialog(key)}>
+                    <CardContent className="p-5 flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                        <Upload className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm text-foreground">Importer {meta.label}</p>
+                        <p className="text-xs text-muted-foreground">Charger un fichier CSV</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => handleExportCSV(key)}>
                   <CardContent className="p-5 flex items-center gap-4">
                     <div className="w-10 h-10 rounded-lg bg-chart-2/10 flex items-center justify-center">
                       <Download className="w-5 h-5 text-chart-2" />
                     </div>
                     <div>
-                      <p className="font-medium text-sm text-foreground">Exporter {meta.label}</p>
-                      <p className="text-xs text-muted-foreground">Télécharger les données</p>
+                      <p className="font-medium text-sm text-foreground">Exporter CSV</p>
+                      <p className="text-xs text-muted-foreground">Télécharger en CSV</p>
                     </div>
                   </CardContent>
                 </Card>
-                <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => handleDownloadTemplate(key)}>
+                <Card className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => handleExportPDF(key)}>
                   <CardContent className="p-5 flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-chart-3/10 flex items-center justify-center">
-                      <FileSpreadsheet className="w-5 h-5 text-chart-3" />
+                    <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center">
+                      <FileText className="w-5 h-5 text-destructive" />
                     </div>
                     <div>
-                      <p className="font-medium text-sm text-foreground">Modèle CSV</p>
-                      <p className="text-xs text-muted-foreground">Télécharger le modèle vide</p>
+                      <p className="font-medium text-sm text-foreground">Exporter PDF</p>
+                      <p className="text-xs text-muted-foreground">Télécharger en PDF</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -276,26 +286,28 @@ export default function ImportExport() {
                 </CardContent>
               </Card>
 
-              {/* Format info */}
-              <Card>
-                <CardHeader><CardTitle className="text-base">Format attendu</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Séparateur : <strong>point-virgule (;)</strong> — Encodage : <strong>UTF-8</strong></p>
-                    <div className="flex flex-wrap gap-2">
-                      {SCHEMAS[key].headers.map(h => (
-                        <Badge key={h} variant="outline" className="text-xs">{h}</Badge>
-                      ))}
+              {/* Format info for importable types */}
+              {meta.canImport && SCHEMAS[key] && (
+                <Card>
+                  <CardHeader><CardTitle className="text-base">Format d'import attendu</CardTitle></CardHeader>
+                  <CardContent>
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted-foreground">Séparateur : <strong>point-virgule (;)</strong> — Encodage : <strong>UTF-8</strong></p>
+                      <div className="flex flex-wrap gap-2">
+                        {SCHEMAS[key].headers.map(h => (
+                          <Badge key={h} variant="outline" className="text-xs">{h}</Badge>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
+              )}
             </TabsContent>
           ))}
         </Tabs>
       </div>
 
-      {/* Import Dialog */}
+      {/* Import Dialog (grades & payments only) */}
       <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-auto">
           <DialogHeader>
@@ -303,7 +315,6 @@ export default function ImportExport() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* File upload */}
             <div
               className="border-2 border-dashed border-border rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors"
               onClick={() => fileRef.current?.click()}
@@ -314,7 +325,6 @@ export default function ImportExport() {
               <input ref={fileRef} type="file" accept=".csv,.txt" className="hidden" onChange={handleFileSelect} />
             </div>
 
-            {/* Validation results */}
             {validation && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
@@ -338,7 +348,6 @@ export default function ImportExport() {
                   </div>
                 )}
 
-                {/* Preview table */}
                 {parsedData && parsedData.rows.length > 0 && (
                   <div className="max-h-60 overflow-auto">
                     <Table>

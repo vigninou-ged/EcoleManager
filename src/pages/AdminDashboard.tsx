@@ -71,7 +71,7 @@ export default function AdminDashboard() {
   });
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout role="directeur">
       <div className="space-y-8">
         <div>
           <h1 className="page-header">Dashboard Administration</h1>

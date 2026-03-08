@@ -17,7 +17,7 @@ export default function Attendance() {
   });
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div>
           <h1 className="page-header">Absences</h1>

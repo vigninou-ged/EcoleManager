@@ -23,7 +23,7 @@ export default function Library() {
   });
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div>
           <h1 className="page-header">Bibliothèque</h1>

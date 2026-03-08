@@ -12,7 +12,7 @@ export default function Classes() {
   });
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div>
           <h1 className="page-header">Classes</h1>

@@ -51,6 +51,13 @@ class School(models.Model):
         default='trimester',
     )
     is_active = models.BooleanField(default=True)
+    # School settings
+    director_name = models.CharField(max_length=200, blank=True, default='')
+    director_title = models.CharField(max_length=200, blank=True, default="Directeur d'Établissement")
+    contact_email = models.EmailField(blank=True, default='')
+    contact_phone = models.CharField(max_length=30, blank=True, default='')
+    logo_url = models.URLField(blank=True, default='')
+    signature_url = models.URLField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -68,12 +75,13 @@ class School(models.Model):
 
 class UserRole(models.Model):
     ROLE_CHOICES = [
-        ('admin', 'Admin'),
-        ('teacher', 'Enseignant'),
+        ('directeur', 'Directeur'),
+        ('censeur', 'Censeur'),
+        ('secretaire', 'Secrétaire'),
+        ('comptable', 'Comptable'),
+        ('enseignant', 'Enseignant'),
         ('parent', 'Parent'),
-        ('student', 'Élève'),
-        ('accountant', 'Comptable'),
-        ('director', 'Directeur'),
+        ('eleve', 'Élève'),
         ('superadmin', 'Super Admin'),
     ]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -16,11 +16,14 @@ const ROLE_BADGES: Record<string, string> = {
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
-  teacher: "Enseignant",
+  directeur: "Directeur",
+  censeur: "Censeur",
+  secretaire: "Secrétaire",
+  comptable: "Comptable",
+  enseignant: "Enseignant",
   parent: "Parent",
-  director: "Directeur",
-  student: "Élève",
+  eleve: "Élève",
+  superadmin: "Super Admin",
 };
 
 interface Props {

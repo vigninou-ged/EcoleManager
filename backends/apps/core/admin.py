@@ -7,12 +7,13 @@ from .models import (
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
     Absence, Schedule, Deliberation, Announcement, LibraryResource,
     Notification, Payment, PaymentReceipt,
+    Conversation, ConversationParticipant, Message,
 )
 
 
 @admin.register(School)
 class SchoolAdmin(admin.ModelAdmin):
-    list_display = ['name', 'code', 'city', 'type', 'is_active', 'created_at']
+    list_display = ['name', 'code', 'city', 'type', 'director_name', 'is_active', 'created_at']
     list_filter = ['type', 'is_active']
     search_fields = ['name', 'code']
 
@@ -78,6 +79,22 @@ class PaymentAdmin(admin.ModelAdmin):
     list_filter = ['status', 'type', 'school']
 
 
+@admin.register(Conversation)
+class ConversationAdmin(admin.ModelAdmin):
+    list_display = ['subject', 'school', 'created_at', 'updated_at']
+    list_filter = ['school']
+
+
+@admin.register(Message)
+class MessageAdmin(admin.ModelAdmin):
+    list_display = ['sender', 'conversation', 'content_preview', 'read', 'created_at']
+    list_filter = ['read']
+
+    def content_preview(self, obj):
+        return obj.content[:80]
+    content_preview.short_description = 'Contenu'
+
+
 admin.site.register(TeacherAssignment)
 admin.site.register(EvaluationDocument)
 admin.site.register(Schedule)
@@ -86,3 +103,4 @@ admin.site.register(Announcement)
 admin.site.register(LibraryResource)
 admin.site.register(Notification)
 admin.site.register(PaymentReceipt)
+admin.site.register(ConversationParticipant)

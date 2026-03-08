@@ -177,6 +177,14 @@ CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 
+# Celery Beat — Tâches périodiques
+CELERY_BEAT_SCHEDULE = {
+    'check-overdue-payments': {
+        'task': 'apps.core.tasks.check_overdue_payments',
+        'schedule': 86400.0,  # 24 heures (en secondes)
+    },
+}
+
 # ─── Django Channels (WebSocket) ────────────────────────────
 CHANNEL_LAYERS = {
     'default': {

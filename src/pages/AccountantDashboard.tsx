@@ -57,7 +57,7 @@ export default function AccountantDashboard() {
   const [period, setPeriod] = useState("2024-2025");
 
   return (
-    <DashboardLayout role="accountant">
+    <DashboardLayout role="comptable">
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>

@@ -3,7 +3,7 @@ import { teachers } from "@/data/mockData";
 
 export default function Teachers() {
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div>
           <h1 className="page-header">Enseignants</h1>

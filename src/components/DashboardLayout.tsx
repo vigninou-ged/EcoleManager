@@ -4,12 +4,14 @@ import {
   LayoutDashboard, Users, BookOpen, GraduationCap, Bell,
   FileText, Menu, X, LogOut, ChevronRight, BarChart3, Calendar,
   Megaphone, Library, BookMarked, ClipboardList, PenTool, Trophy, Scale,
-  CalendarDays, Layers, Clock, CreditCard, Building2, Briefcase, MessageSquare
+  CalendarDays, Layers, Clock, CreditCard, Building2, Briefcase, MessageSquare,
+  Eye, ShieldCheck, FolderOpen, IdCard, Settings
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import SchoolSelector from "@/components/SchoolSelector";
+import ThemeToggle from "@/components/ThemeToggle";
 import type { UserRole } from "@/api/types";
 
 interface NavItem {
@@ -20,33 +22,38 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  // Dashboards
   { label: "Vue Globale", href: "/super-admin", icon: Building2, roles: ["superadmin"] },
-  { label: "Import / Export", href: "/import-export", icon: FileText, roles: ["superadmin", "admin"] },
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["admin"] },
-  { label: "Dashboard Enseignant", href: "/teacher", icon: BookOpen, roles: ["teacher"] },
+  { label: "Pilotage", href: "/directeur", icon: Briefcase, roles: ["directeur"] },
+  { label: "Suivi Pédagogique", href: "/censeur", icon: Eye, roles: ["censeur"] },
+  { label: "Secrétariat", href: "/secretaire", icon: FolderOpen, roles: ["secretaire"] },
+  { label: "Comptabilité", href: "/comptable", icon: CreditCard, roles: ["comptable"] },
+  { label: "Espace Enseignant", href: "/enseignant", icon: BookOpen, roles: ["enseignant"] },
   { label: "Suivi Enfant", href: "/parent", icon: Users, roles: ["parent"] },
-  { label: "Mon Profil", href: "/student/me", icon: GraduationCap, roles: ["student"] },
-  { label: "Comptabilité", href: "/accountant", icon: CreditCard, roles: ["accountant"] },
-  { label: "Pilotage", href: "/director", icon: Briefcase, roles: ["director"] },
-  { label: "Élèves", href: "/students", icon: Users, roles: ["admin", "teacher", "director", "superadmin"] },
-  { label: "Classes", href: "/classes", icon: GraduationCap, roles: ["admin", "teacher", "director"] },
-  { label: "Enseignants", href: "/teachers", icon: BookOpen, roles: ["admin", "director", "superadmin"] },
-  { label: "Matières", href: "/subjects", icon: BookMarked, roles: ["admin", "teacher"] },
-  { label: "Notes", href: "/grades", icon: FileText, roles: ["admin", "teacher"] },
-  { label: "Interrogations", href: "/interrogations", icon: ClipboardList, roles: ["admin", "teacher"] },
-  { label: "Devoirs", href: "/homeworks", icon: PenTool, roles: ["admin", "teacher"] },
-  { label: "Classement", href: "/rankings", icon: Trophy, roles: ["admin", "teacher", "parent", "student", "director"] },
-  { label: "Délibération", href: "/deliberation", icon: Scale, roles: ["admin", "director"] },
-  { label: "Absences", href: "/attendance", icon: Calendar, roles: ["admin", "teacher"] },
-  { label: "Annonces", href: "/announcements", icon: Megaphone, roles: ["admin", "teacher", "parent", "director"] },
-  { label: "Bibliothèque", href: "/library", icon: Library, roles: ["admin", "teacher", "student"] },
-  { label: "Emploi du temps", href: "/schedule", icon: Clock, roles: ["admin", "teacher", "student"] },
-  { label: "Messagerie", href: "/messaging", icon: MessageSquare, roles: ["admin", "teacher", "parent", "student", "director"] },
-  { label: "Années scolaires", href: "/academic-years", icon: CalendarDays, roles: ["admin"] },
-  { label: "Niveaux & Classes", href: "/levels-classes", icon: Layers, roles: ["admin"] },
-  { label: "Statistiques", href: "/statistics", icon: BarChart3, roles: ["admin", "director", "superadmin"] },
-  { label: "Paiements", href: "/payments", icon: CreditCard, roles: ["admin", "accountant", "superadmin"] },
-  { label: "Notifications", href: "/notifications", icon: Bell, roles: ["admin", "teacher", "parent", "student", "accountant", "director", "superadmin"] },
+  { label: "Mon Profil", href: "/eleve/me", icon: GraduationCap, roles: ["eleve"] },
+
+  // Modules
+  { label: "Import / Export", href: "/import-export", icon: FileText, roles: ["superadmin", "secretaire"] },
+  { label: "Élèves", href: "/students", icon: Users, roles: ["directeur", "censeur", "secretaire", "enseignant", "superadmin"] },
+  { label: "Classes", href: "/classes", icon: GraduationCap, roles: ["directeur", "censeur", "secretaire", "enseignant"] },
+  { label: "Enseignants", href: "/teachers", icon: BookOpen, roles: ["directeur", "secretaire", "superadmin"] },
+  { label: "Matières", href: "/subjects", icon: BookMarked, roles: ["secretaire", "enseignant", "censeur"] },
+  { label: "Notes", href: "/grades", icon: FileText, roles: ["enseignant", "censeur"] },
+  { label: "Interrogations", href: "/interrogations", icon: ClipboardList, roles: ["enseignant", "censeur"] },
+  { label: "Devoirs", href: "/homeworks", icon: PenTool, roles: ["enseignant", "censeur"] },
+  { label: "Classement", href: "/rankings", icon: Trophy, roles: ["directeur", "censeur", "enseignant", "parent", "eleve"] },
+  { label: "Délibération", href: "/deliberation", icon: Scale, roles: ["directeur", "censeur"] },
+  { label: "Absences", href: "/attendance", icon: Calendar, roles: ["enseignant", "censeur"] },
+  { label: "Annonces", href: "/announcements", icon: Megaphone, roles: ["directeur", "secretaire", "enseignant", "parent"] },
+  { label: "Bibliothèque", href: "/library", icon: Library, roles: ["enseignant", "eleve", "censeur"] },
+  { label: "Emploi du temps", href: "/schedule", icon: Clock, roles: ["censeur", "enseignant", "eleve"] },
+  { label: "Messagerie", href: "/messaging", icon: MessageSquare, roles: ["directeur", "censeur", "secretaire", "enseignant", "parent", "eleve"] },
+  { label: "Années scolaires", href: "/academic-years", icon: CalendarDays, roles: ["directeur"] },
+  { label: "Niveaux & Classes", href: "/levels-classes", icon: Layers, roles: ["directeur", "secretaire"] },
+  { label: "Paramètres école", href: "/school-settings", icon: Settings, roles: ["directeur"] },
+  { label: "Statistiques", href: "/statistics", icon: BarChart3, roles: ["directeur", "superadmin"] },
+  { label: "Paiements", href: "/payments", icon: CreditCard, roles: ["comptable", "directeur", "superadmin"] },
+  { label: "Notifications", href: "/notifications", icon: Bell, roles: ["directeur", "censeur", "secretaire", "comptable", "enseignant", "parent", "eleve", "superadmin"] },
 ];
 
 interface DashboardLayoutProps {
@@ -58,35 +65,36 @@ export default function DashboardLayout({ children, role: propRole }: DashboardL
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
-  const role: UserRole = user?.role || propRole || "admin";
+  const role: UserRole = user?.role || propRole || "directeur";
   const filteredNav = navItems.filter(item => item.roles.includes(role));
 
   const roleLabels: Record<UserRole, string> = {
-    admin: "Administration",
-    teacher: "Enseignant",
+    directeur: "Direction",
+    censeur: "Censeur",
+    secretaire: "Secrétariat",
+    comptable: "Comptabilité",
+    enseignant: "Enseignant",
     parent: "Parent",
-    student: "Élève",
-    accountant: "Comptabilité",
-    director: "Direction",
+    eleve: "Élève",
     superadmin: "Super Admin",
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
+  const handleLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
-  const allRoles: UserRole[] = ["superadmin", "admin", "teacher", "parent", "student", "accountant", "director"];
+  const allRoles: UserRole[] = ["superadmin", "directeur", "censeur", "secretaire", "comptable", "enseignant", "parent", "eleve"];
   const roleRoutes: Record<UserRole, string> = {
-    admin: "/dashboard",
-    teacher: "/teacher",
+    directeur: "/directeur",
+    censeur: "/censeur",
+    secretaire: "/secretaire",
+    comptable: "/comptable",
+    enseignant: "/enseignant",
     parent: "/parent",
-    student: "/student/st1",
-    accountant: "/accountant",
-    director: "/director",
+    eleve: "/eleve/me",
     superadmin: "/super-admin",
   };
 
@@ -169,6 +177,7 @@ export default function DashboardLayout({ children, role: propRole }: DashboardL
           <SchoolSelector compact />
           <div className="flex-1" />
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <span className="text-xs text-muted-foreground hidden sm:inline">{user?.name}</span>
             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
               <span className="text-xs font-semibold text-primary">{role[0].toUpperCase()}</span>

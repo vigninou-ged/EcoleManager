@@ -25,58 +25,58 @@ const CATEGORY_CONFIG: Record<AnnouncementCategory, { label: string; icon: React
 };
 
 const ROLE_LABELS: Record<UserRole, string> = {
-  admin: "Admin",
-  teacher: "Enseignants",
+  directeur: "Directeur",
+  censeur: "Censeur",
+  secretaire: "Secrétaire",
+  comptable: "Comptable",
+  enseignant: "Enseignants",
   parent: "Parents",
-  student: "Élèves",
-  accountant: "Comptables",
-  director: "Directeurs",
+  eleve: "Élèves",
   superadmin: "Super Admin",
 };
 
-// Extended mock data with categories
 const extendedMockAnnouncements: (Announcement & { category: AnnouncementCategory })[] = [
   {
     id: "ann1", title: "Rentrée scolaire 2025-2026",
     content: "La rentrée scolaire est prévue le 1er septembre 2025. Tous les élèves sont attendus à 8h00. Les listes de fournitures sont disponibles au secrétariat.",
     author_id: "u1", author_name: "Directeur", created_at: "2025-08-25",
-    target_roles: ["admin", "teacher", "parent", "student"], category: "general",
+    target_roles: ["directeur", "enseignant", "parent", "eleve"], category: "general",
   },
   {
     id: "ann2", title: "Conseil de classe T1",
     content: "Les conseils de classe du premier trimestre auront lieu du 15 au 20 décembre 2025. Les délégués de parents sont invités à y participer.",
     author_id: "u1", author_name: "Directeur", created_at: "2025-12-01",
-    target_roles: ["admin", "teacher", "parent"], category: "reunion",
+    target_roles: ["directeur", "enseignant", "parent"], category: "reunion",
   },
   {
     id: "ann3", title: "Journée portes ouvertes",
     content: "Journée portes ouvertes le samedi 15 mars 2026 de 9h à 16h. Venez découvrir nos installations et rencontrer l'équipe pédagogique.",
     author_id: "u1", author_name: "Directeur", created_at: "2026-02-15",
-    target_roles: ["admin", "teacher", "parent", "student"], category: "evenement",
+    target_roles: ["directeur", "enseignant", "parent", "eleve"], category: "evenement",
   },
   {
     id: "ann4", title: "Vacances de Noël",
     content: "Les vacances de Noël auront lieu du 20 décembre 2025 au 5 janvier 2026. Nous souhaitons de bonnes fêtes à tous !",
     author_id: "u1", author_name: "Directeur", created_at: "2025-12-10",
-    target_roles: ["admin", "teacher", "parent", "student"], category: "vacances",
+    target_roles: ["directeur", "enseignant", "parent", "eleve"], category: "vacances",
   },
   {
     id: "ann5", title: "Examens du T1",
     content: "Les examens de fin de trimestre 1 se dérouleront du 10 au 15 décembre 2025. Les horaires seront communiqués par les enseignants.",
     author_id: "u1", author_name: "Directeur", created_at: "2025-11-25",
-    target_roles: ["teacher", "student", "parent"], category: "examen",
+    target_roles: ["enseignant", "eleve", "parent"], category: "examen",
   },
   {
     id: "ann6", title: "Réunion parents-professeurs",
     content: "Une réunion parents-professeurs aura lieu le 20 janvier 2026 à 17h30 dans la salle polyvalente.",
     author_id: "u1", author_name: "Directeur", created_at: "2026-01-10",
-    target_roles: ["teacher", "parent"], category: "reunion",
+    target_roles: ["enseignant", "parent"], category: "reunion",
   },
   {
     id: "ann7", title: "Tournoi sportif inter-classes",
     content: "Le tournoi sportif inter-classes aura lieu le 25 février 2026. Les inscriptions sont ouvertes auprès du professeur d'EPS.",
     author_id: "t1", author_name: "M. Leclerc", created_at: "2026-02-01",
-    target_roles: ["student", "teacher"], category: "evenement",
+    target_roles: ["eleve", "enseignant"], category: "evenement",
   },
 ];
 
@@ -86,11 +86,10 @@ export default function Announcements() {
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Create form
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
   const [newCategory, setNewCategory] = useState<AnnouncementCategory>("general");
-  const [newTargetRoles, setNewTargetRoles] = useState<UserRole[]>(["admin", "teacher", "parent", "student"]);
+  const [newTargetRoles, setNewTargetRoles] = useState<UserRole[]>(["directeur", "enseignant", "parent", "eleve"]);
 
   const queryClient = useQueryClient();
 
@@ -130,7 +129,7 @@ export default function Announcements() {
   }, []);
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -172,7 +171,7 @@ export default function Announcements() {
                 <div>
                   <Label className="mb-2 block">Visible par</Label>
                   <div className="flex flex-wrap gap-3">
-                    {(["admin", "teacher", "parent", "student"] as UserRole[]).map(role => (
+                    {(["directeur", "enseignant", "parent", "eleve"] as UserRole[]).map(role => (
                       <label key={role} className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={newTargetRoles.includes(role)}
@@ -220,10 +219,10 @@ export default function Announcements() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tous les publics</SelectItem>
-              <SelectItem value="admin">Admin</SelectItem>
-              <SelectItem value="teacher">Enseignants</SelectItem>
+              <SelectItem value="directeur">Directeur</SelectItem>
+              <SelectItem value="enseignant">Enseignants</SelectItem>
               <SelectItem value="parent">Parents</SelectItem>
-              <SelectItem value="student">Élèves</SelectItem>
+              <SelectItem value="eleve">Élèves</SelectItem>
             </SelectContent>
           </Select>
         </div>

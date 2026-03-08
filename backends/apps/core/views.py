@@ -8,10 +8,18 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from django.db.models import Avg, Sum, Q, F
+from django.db.models import Avg, Sum, Count, Q, F
 from django.utils import timezone
 
 from .middleware import get_current_school
+from .permissions import (
+    IsDirecteur, IsCenseur, IsSecretaire, IsComptable,
+    IsEnseignant, IsStaff, IsTeachingStaff, ReadOnlyOrStaff, IsPaymentStaff,
+)
+from .services import (
+    compute_subject_averages, compute_general_average,
+    get_deliberation_status, compute_class_rankings, is_grade_locked,
+)
 from .models import (
     School, UserRole, AcademicYear, Level, Class, Subject,
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
@@ -151,6 +159,7 @@ class AcademicYearViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = AcademicYearSerializer
     queryset = AcademicYear.objects.all()
     filterset_fields = ['is_active', 'archived']
+    permission_classes = [permissions.IsAuthenticated, IsDirecteur]
 
     @action(detail=True, methods=['post'])
     def activate(self, request, pk=None):
@@ -198,6 +207,7 @@ class StudentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     queryset = Student.objects.all()
     filterset_fields = ['current_class', 'parent']
     search_fields = ['name', 'email']
+    permission_classes = [permissions.IsAuthenticated, ReadOnlyOrStaff]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -237,6 +247,37 @@ class EvaluationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = EvaluationSerializer
     queryset = Evaluation.objects.all()
     filterset_fields = ['student', 'subject', 'term', 'type']
+    permission_classes = [permissions.IsAuthenticated, IsTeachingStaff]
+
+    def update(self, request, *args, **kwargs):
+        """Vérifie le verrouillage 72h avant modification."""
+        instance = self.get_object()
+        if is_grade_locked(instance):
+            return Response(
+                {'detail': 'Cette note ne peut plus être modifiée car le délai de 72h est dépassé.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        """Vérifie le verrouillage 72h avant modification partielle."""
+        instance = self.get_object()
+        if is_grade_locked(instance):
+            return Response(
+                {'detail': 'Cette note ne peut plus être modifiée car le délai de 72h est dépassé.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        """Vérifie le verrouillage 72h avant suppression."""
+        instance = self.get_object()
+        if is_grade_locked(instance):
+            return Response(
+                {'detail': 'Cette note ne peut plus être supprimée car le délai de 72h est dépassé.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -387,6 +428,7 @@ class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     serializer_class = PaymentSerializer
     queryset = Payment.objects.all()
     filterset_fields = ['student', 'status', 'type']
+    permission_classes = [permissions.IsAuthenticated, IsPaymentStaff]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -548,9 +590,82 @@ def messaging_contacts(request):
 @api_view(['GET'])
 def dashboard_stats(request):
     """GET /api/statistics/dashboard/ — Stats globales de l'école."""
+    school = get_current_school()
+
+    total_students = Student.objects.count()
+    total_teachers = Teacher.objects.count()
+    total_classes = Class.objects.count()
+    total_absences = Absence.objects.count()
+
+    # Moyennes par classe
+    class_averages = []
+    for cls in Class.objects.all():
+        avg = Evaluation.objects.filter(student__current_class=cls).aggregate(avg=Avg('grade'))['avg']
+        if avg:
+            class_averages.append({'class_name': cls.name, 'average': round(float(avg), 2)})
+
+    # Répartition par statut de paiement
+    payment_stats = Payment.objects.values('status').annotate(count=Count('id'))
+
+    # Taux de présence (approximatif)
+    total_possible = total_students * 180  # ~180 jours scolaires
+    absence_rate = round((total_absences / total_possible * 100), 1) if total_possible > 0 else 0
+
     return Response({
-        'total_students': Student.objects.count(),
-        'total_teachers': Teacher.objects.count(),
-        'total_classes': Class.objects.count(),
-        'total_absences': Absence.objects.count(),
+        'total_students': total_students,
+        'total_teachers': total_teachers,
+        'total_classes': total_classes,
+        'total_absences': total_absences,
+        'absence_rate': absence_rate,
+        'class_averages': class_averages,
+        'payment_stats': list(payment_stats),
     })
+
+
+# ─── Rankings ────────────────────────────────────────────────
+
+@api_view(['GET'])
+def rankings_view(request):
+    """
+    GET /api/rankings/?class_name=6eA&term=1
+    Retourne le classement d'une classe pour un trimestre.
+    """
+    class_name = request.query_params.get('class_name')
+    term = request.query_params.get('term')
+
+    if not class_name or not term:
+        return Response({'detail': 'class_name et term sont requis'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        class_obj = Class.objects.get(name=class_name)
+    except Class.DoesNotExist:
+        return Response({'detail': 'Classe non trouvée'}, status=status.HTTP_404_NOT_FOUND)
+
+    school = get_current_school()
+    rankings = compute_class_rankings(class_obj, int(term), school=school)
+    return Response(rankings)
+
+
+# ─── Bulletin PDF ────────────────────────────────────────────
+
+@api_view(['POST'])
+def generate_bulletin_view(request):
+    """
+    POST /api/bulletins/generate/ — Génère le bulletin PDF d'un élève.
+    Body: { student_id, term }
+    """
+    student_id = request.data.get('student_id')
+    term = request.data.get('term')
+
+    if not student_id or not term:
+        return Response({'detail': 'student_id et term sont requis'}, status=status.HTTP_400_BAD_REQUEST)
+
+    from .tasks import generate_bulletin_pdf
+    result = generate_bulletin_pdf.delay(student_id, int(term))
+
+    return Response({
+        'detail': 'Génération du bulletin lancée',
+        'task_id': result.id,
+        'student_id': student_id,
+        'term': term,
+    }, status=status.HTTP_202_ACCEPTED)

@@ -3,7 +3,7 @@
  * Ces interfaces correspondent aux sérialiseurs Django.
  */
 
-export type UserRole = "admin" | "teacher" | "parent" | "student" | "accountant" | "director" | "superadmin";
+export type UserRole = "directeur" | "censeur" | "secretaire" | "comptable" | "enseignant" | "parent" | "eleve" | "superadmin";
 
 export interface User {
   id: string;

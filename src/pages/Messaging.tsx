@@ -32,7 +32,7 @@ export default function Messaging() {
   const totalUnread = conversations.reduce((acc, c) => acc + c.unread_count, 0);
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>

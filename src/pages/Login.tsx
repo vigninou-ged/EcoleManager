@@ -8,28 +8,31 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { UserRole } from "@/api/types";
 import { toast } from "sonner";
 
+const defaultRoutes: Record<UserRole, string> = {
+  directeur: "/directeur",
+  censeur: "/censeur",
+  secretaire: "/secretaire",
+  comptable: "/comptable",
+  enseignant: "/enseignant",
+  parent: "/parent",
+  eleve: "/eleve/me",
+  superadmin: "/super-admin",
+};
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
 
-  const getDefaultRoute = (role: UserRole): string => {
-    const routes: Record<UserRole, string> = {
-      admin: "/dashboard",
-      teacher: "/teacher",
-      parent: "/parent",
-      student: "/student/me",
-      accountant: "/accountant",
-      director: "/director",
-      superadmin: "/super-admin",
-    };
-    return routes[role] || "/dashboard";
+  const handleLoginSuccess = (loggedUser: { role: UserRole }) => {
+    navigate(from || defaultRoutes[loggedUser.role] || "/directeur", { replace: true });
+    toast.success("Connexion réussie");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,13 +44,17 @@ export default function Login() {
     setIsSubmitting(true);
     try {
       await login(email, password);
-      // Retrieve user to get role for redirect
+      // After login, get user from authApi.getMe via context reload
+      // We need to read from the token to get role for redirect
       const token = localStorage.getItem("access_token");
       if (token) {
-        const userId = token.split("_")[2]; // mock token format
-        const roleMap: Record<string, UserRole> = { u1: "admin", u2: "teacher", u3: "parent", u4: "student", u5: "accountant", u6: "director", u7: "superadmin" };
-        const role = roleMap[userId] || "admin";
-        navigate(from || getDefaultRoute(role), { replace: true });
+        const userId = token.split("_")[2];
+        const roleMap: Record<string, UserRole> = {
+          u1: "directeur", u2: "censeur", u3: "secretaire", u4: "comptable",
+          u5: "enseignant", u6: "parent", u7: "eleve", u8: "superadmin"
+        };
+        const role = roleMap[userId] || "directeur";
+        navigate(from || defaultRoutes[role], { replace: true });
       }
       toast.success("Connexion réussie");
     } catch (err: any) {
@@ -57,7 +64,6 @@ export default function Login() {
     }
   };
 
-  // Demo quick login
   const quickLogin = async (email: string, password: string) => {
     setEmail(email);
     setPassword(password);
@@ -67,9 +73,12 @@ export default function Login() {
       const token = localStorage.getItem("access_token");
       if (token) {
         const userId = token.split("_")[2];
-        const roleMap: Record<string, UserRole> = { u1: "admin", u2: "teacher", u3: "parent", u4: "student", u5: "accountant", u6: "director", u7: "superadmin" };
-        const role = roleMap[userId] || "admin";
-        navigate(getDefaultRoute(role), { replace: true });
+        const roleMap: Record<string, UserRole> = {
+          u1: "directeur", u2: "censeur", u3: "secretaire", u4: "comptable",
+          u5: "enseignant", u6: "parent", u7: "eleve", u8: "superadmin"
+        };
+        const role = roleMap[userId] || "directeur";
+        navigate(defaultRoutes[role], { replace: true });
       }
       toast.success("Connexion réussie");
     } catch (err: any) {
@@ -140,9 +149,18 @@ export default function Login() {
         {/* Demo credentials */}
         <div className="glass-card p-6 mt-4">
           <p className="text-xs text-muted-foreground mb-3 font-medium">Accès rapide (démo) :</p>
-          <div className="grid grid-cols-3 gap-2">
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("admin@ecole.fr", "admin123")}>
-              Admin
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("directeur@ecole.fr", "directeur123")}>
+              Directeur
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("censeur@ecole.fr", "censeur123")}>
+              Censeur
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("secretaire@ecole.fr", "secretaire123")}>
+              Secrétaire
+            </Button>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("comptable@ecole.fr", "comptable123")}>
+              Comptable
             </Button>
             <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("leclerc@ecole.fr", "teacher123")}>
               Enseignant
@@ -152,12 +170,6 @@ export default function Login() {
             </Button>
             <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("aminata@ecole.fr", "student123")}>
               Élève
-            </Button>
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("comptable@ecole.fr", "comptable123")}>
-              Comptable
-            </Button>
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("directeur@ecole.fr", "directeur123")}>
-              Directeur
             </Button>
             <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("superadmin@ecole.fr", "super123")}>
               Super Admin

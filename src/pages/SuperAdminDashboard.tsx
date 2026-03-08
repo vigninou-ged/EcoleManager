@@ -89,12 +89,12 @@ export default function SuperAdminDashboard() {
   });
 
   const handleViewSchool = (school: typeof schoolsData[0]) => {
-    const s: School = { id: school.id, name: school.name, code: school.code, city: school.city };
+    const s: School = { id: school.id, name: school.name, code: school.code, city: school.city, directorName: "", directorTitle: "", contactEmail: "", contactPhone: "" };
     setCurrentSchool(s);
   };
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout role="superadmin">
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Super Administration</h1>

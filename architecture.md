@@ -21,11 +21,12 @@
 | **Formulaires**| React Hook Form + Zod                                |
 | **Backend**    | Django 5 + Django REST Framework                     |
 | **Auth**       | JWT (SimpleJWT)                                      |
+| **Realtime**   | Django Channels + WebSocket (ASGI/Daphne)            |
 | **DB**         | PostgreSQL 16 (partitionné par tenant)               |
-| **Cache**      | Redis 7 (sessions, cache requêtes fréquentes)        |
+| **Cache**      | Redis 7 (sessions, cache, Channels layer)            |
 | **Files**      | S3 / MinIO (épreuves, corrections, documents)        |
 | **Queue**      | Celery 5 + Redis (notifications, emails, PDF)        |
-| **Infra**      | Docker Compose (API + PostgreSQL + Redis + Celery)   |
+| **Infra**      | Docker Compose (Daphne ASGI + PostgreSQL + Redis + Celery) |
 
 ---
 
@@ -34,28 +35,32 @@
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                     FRONTEND (React SPA)                      │
-│  Pages (20+) → Hooks (React Query) → API Services             │
+│  Pages (25+) → Hooks (React Query) → API Services             │
 │  SchoolProvider → AuthProvider → ProtectedRoute               │
-└─────────────────────┬────────────────────────────────────────┘
-                      │ HTTPS / JWT + X-School-ID
-┌─────────────────────▼────────────────────────────────────────┐
-│                  BACKEND DJANGO REST                          │
+│  useRealtimeMessaging (WebSocket + fallback polling)          │
+└─────────────────────┬──────────────┬─────────────────────────┘
+                      │ HTTPS/JWT    │ WSS (WebSocket)
+                      │ X-School-ID  │ ?token=<jwt>
+┌─────────────────────▼──────────────▼─────────────────────────┐
+│              BACKEND DJANGO (ASGI — Daphne)                   │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────────────┐  │
-│  │ Auth JWT │  │ Tenant       │  │ 18 ViewSets CRUD       │  │
+│  │ Auth JWT │  │ Tenant       │  │ 19 ViewSets CRUD       │  │
 │  │ (login,  │  │ Middleware   │  │ + Auth views           │  │
 │  │  refresh,│  │ (X-School-ID)│  │ + Stats endpoints      │  │
-│  │  me)     │  │              │  │                        │  │
+│  │  me)     │  │              │  │ + Messaging ViewSet    │  │
 │  └────┬─────┘  └──────┬───────┘  └───────────┬────────────┘  │
 │       │               │                      │               │
 │  ┌────▼───────────────▼──────────────────────▼────────────┐  │
 │  │              PostgreSQL 16 (multi-tenant)               │  │
-│  │    18 tables métier + school_id + index composés        │  │
+│  │    21 tables métier + school_id + index composés        │  │
 │  └────────────────────────────────────────────────────────┘  │
 │                                                               │
 │  ┌──────────┐  ┌─────────────────┐  ┌──────────────────────┐ │
-│  │ Redis 7  │  │ Celery Workers  │  │ S3 / MinIO           │ │
-│  │ (cache + │  │ (5 tâches auto) │  │ (épreuves, bulletins)│ │
-│  │  broker) │  │ + Beat (cron)   │  │                      │ │
+│  │ Redis 7  │  │ Celery Workers  │  │ Django Channels      │ │
+│  │ (cache + │  │ (5 tâches auto) │  │ (WebSocket consumer  │ │
+│  │  broker +│  │ + Beat (cron)   │  │  + channel layer)    │ │
+│  │  channels│  │                 │  │                      │ │
+│  │  layer)  │  │                 │  │                      │ │
 │  └──────────┘  └─────────────────┘  └──────────────────────┘ │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -113,6 +118,7 @@ Platform (SaaS)
         ├── Announcement
         ├── LibraryResource
         ├── Notification
+        ├── Conversation → ConversationParticipant[], Message[]
         └── UserRole (admin, teacher, parent, student, accountant, director, superadmin)
 ```
 
@@ -138,7 +144,9 @@ src/
 │   ├── deliberationsApi.ts      # Délibérations & bulletins
 │   ├── academicYearsApi.ts      # Années scolaires
 │   ├── levelsApi.ts             # Niveaux & classes
-│   ├── schedulesApi.ts          # Emplois du temps
+│   ├── schedulesApi.ts          # Emplois du temps (CRUD + drag & drop)
+│   ├── messagingApi.ts          # Messagerie interne (conversations, messages, contacts)
+│   ├── types/messaging.ts       # Types messagerie (Message, Conversation, Participant)
 │   ├── announcementsApi.ts      # Annonces
 │   ├── libraryApi.ts            # Bibliothèque
 │   ├── globalNotificationsApi.ts # Notifications
@@ -150,7 +158,14 @@ src/
 │   ├── ProtectedRoute.tsx       # Guard de route avec vérification rôle
 │   ├── SchoolSelector.tsx       # Sélecteur d'école (multi-tenant)
 │   ├── StatCard.tsx             # Carte statistique réutilisable
-│   └── NavLink.tsx              # Wrapper NavLink
+│   ├── NavLink.tsx              # Wrapper NavLink
+│   ├── schedule/
+│   │   ├── TimetableGrid.tsx    # Grille emploi du temps (drag & drop + conflits)
+│   │   └── ScheduleCreateDialog.tsx # Dialogue création créneau
+│   └── messaging/
+│       ├── ConversationList.tsx  # Liste conversations avec badges non-lus
+│       ├── MessageThread.tsx     # Fil de messages avec auto-scroll
+│       └── NewConversationDialog.tsx # Nouvelle conversation multi-destinataires
 ├── contexts/
 │   ├── AuthContext.tsx           # Provider auth (JWT, user, rôles)
 │   └── SchoolContext.tsx         # Provider école (tenant, sélecteur)
@@ -177,7 +192,8 @@ src/
 │   ├── ReportCard.tsx           # Bulletin scolaire + export PDF
 │   ├── AcademicYears.tsx        # Gestion années scolaires
 │   ├── LevelsClasses.tsx        # Hiérarchie niveaux → classes
-│   ├── Schedule.tsx             # Emplois du temps hebdomadaires
+│   ├── Schedule.tsx             # Emploi du temps avancé (drag & drop, conflits, impression)
+│   ├── Messaging.tsx            # Messagerie interne (split-panel, conversations, envoi)
 │   ├── Announcements.tsx        # Annonces (catégorisées + ciblage rôle)
 │   ├── Library.tsx              # Bibliothèque de ressources
 │   ├── Statistics.tsx           # Statistiques avancées (8 graphiques)
@@ -186,7 +202,9 @@ src/
 │   └── NotFound.tsx             # Page 404
 ├── hooks/
 │   ├── useApi.ts                # Hooks React Query pour toutes les API
-│   └── useAcademicApi.ts        # Hooks académiques
+│   ├── useAcademicApi.ts        # Hooks académiques (schedules inclus)
+│   ├── useMessaging.ts          # Hooks messagerie (conversations, messages, contacts)
+│   └── useRealtimeMessaging.ts  # Hook WebSocket (auto-reconnect, notifications browser, cache invalidation)
 ├── lib/
 │   ├── utils.ts                 # cn() (clsx + tailwind-merge)
 │   └── academicEngine.ts        # Moteur de calcul (moyennes, classements)
@@ -204,21 +222,23 @@ src/
 backends/
 ├── manage.py
 ├── Dockerfile                   # Image Python 3.12 slim
-├── docker-compose.yml           # 5 services (API, DB, Redis, Celery, Beat)
-├── requirements.txt             # 11 dépendances
+├── docker-compose.yml           # 5 services (Daphne ASGI, DB, Redis, Celery, Beat)
+├── requirements.txt             # 14 dépendances (+ channels, channels-redis, daphne)
 ├── config/
 │   ├── __init__.py              # Import celery_app
-│   ├── settings.py              # DRF, JWT, CORS, DB, Celery, Redis
+│   ├── settings.py              # DRF, JWT, CORS, DB, Celery, Redis, CHANNEL_LAYERS
 │   ├── urls.py                  # Routes racine → apps.core.urls
 │   ├── celery.py                # Configuration Celery
 │   ├── wsgi.py
-│   └── asgi.py
+│   └── asgi.py                  # ProtocolTypeRouter (HTTP + WebSocket)
 └── apps/core/
-    ├── models.py                # 18 modèles (TenantModel base class)
-    ├── serializers.py           # 20 sérialiseurs DRF
-    ├── views.py                 # 18 ViewSets + 4 auth views + stats
-    ├── urls.py                  # Router DRF + endpoints auth/stats
-    ├── middleware.py             # TenantMiddleware (X-School-ID)
+    ├── models.py                # 21 modèles (TenantModel base class + messagerie)
+    ├── serializers.py           # 26 sérialiseurs DRF (+ messagerie + contacts)
+    ├── views.py                 # 19 ViewSets + 4 auth views + stats + WS broadcast
+    ├── urls.py                  # Router DRF + endpoints auth/stats/messaging
+    ├── middleware.py             # TenantMiddleware + JWTAuthMiddleware (WebSocket)
+    ├── consumers.py             # MessagingConsumer (WebSocket: new_message, mark_read, ping/pong)
+    ├── routing.py               # WebSocket URL patterns (ws/messaging/)
     ├── signals.py               # Auto-trigger Celery sur create
     ├── tasks.py                 # 5 tâches Celery
     ├── admin.py                 # Interface admin Django
@@ -228,7 +248,7 @@ backends/
 
 ---
 
-## 5️⃣ Modules fonctionnels (15 modules)
+## 5️⃣ Modules fonctionnels (17 modules)
 
 | # | Module | Route | Description |
 |---|--------|-------|-------------|
@@ -245,8 +265,10 @@ backends/
 | 11 | Bibliothèque | `/library` | Ressources pédagogiques par matière |
 | 12 | Statistiques | `/statistics` | 8 graphiques Recharts (performance, absentéisme) |
 | 13 | Notifications | `/notifications` | Centre in-app, filtres type/lu, polling 30s |
-| 14 | Paiements | `/payments` | Frais scolaires, paiements partiels, reçus, KPI |
-| 15 | Import/Export CSV | `/import-export` | Élèves, notes, paiements avec validation |
+| 14 | Emploi du temps avancé | `/schedule` | **Lot 6** — Drag & drop HTML5, détection conflits, couleurs matières, impression |
+| 15 | Messagerie interne | `/messaging` | **Lot 6** — Conversations multi-participants, rôles, badges non-lus, polling 10s |
+| 16 | Paiements | `/payments` | Frais scolaires, paiements partiels, reçus, KPI |
+| 17 | Import/Export CSV | `/import-export` | Élèves, notes, paiements avec validation |
 
 ---
 
@@ -287,7 +309,7 @@ backends/
 
 ---
 
-## 7️⃣ Base de données (18 tables)
+## 7️⃣ Base de données (21 tables)
 
 ### Tables principales
 
@@ -313,6 +335,9 @@ backends/
 | `notifications` | id, school_id, user_id, title, message, type, read, link |
 | `payments` | id, school_id, student_id, type, label, amount, amount_paid, status, due_date |
 | `payment_receipts` | id, payment_id, receipt_number, amount |
+| **`conversations`** | id, school_id, subject, created_at, updated_at *(Lot 6)* |
+| **`conversation_participants`** | id, conversation_id, user_id, user_name, user_role *(Lot 6)* |
+| **`messages`** | id, conversation_id, sender_id, sender_name, sender_role, content, read, created_at *(Lot 6)* |
 
 ### Index critiques
 
@@ -323,6 +348,8 @@ CREATE INDEX idx_evaluations_type ON evaluations(school_id, subject_id, type);
 CREATE INDEX idx_absences_school ON absences(school_id, student_id, date);
 CREATE INDEX idx_schedules_school ON schedules(school_id, class_id, day);
 CREATE INDEX idx_notifications_user ON notifications(school_id, user_id, read);
+CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
+CREATE INDEX idx_conv_participants ON conversation_participants(conversation_id, user_id);
 ```
 
 ---
@@ -379,6 +406,17 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 | Paiements | `/api/payments/` | student, status, type |
 | Reçus | `/api/payment-receipts/` | payment |
 
+### Messagerie interne (Lot 6)
+
+| Méthode | Endpoint | Description |
+|---------|----------|-------------|
+| GET | `/api/messaging/conversations/` | Liste conversations de l'utilisateur |
+| POST | `/api/messaging/conversations/` | Créer conversation (participant_ids, subject, initial_message) |
+| GET | `/api/messaging/conversations/{id}/messages/` | Messages d'une conversation |
+| POST | `/api/messaging/conversations/{id}/messages/` | Envoyer un message |
+| POST | `/api/messaging/conversations/{id}/read/` | Marquer conversation comme lue |
+| GET | `/api/messaging/contacts/` | Contacts disponibles (tous rôles) |
+
 ### Endpoints spéciaux
 
 | Méthode | Endpoint | Description |
@@ -397,8 +435,8 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 | Service | Image | Port | Description |
 |---------|-------|------|-------------|
 | `db` | postgres:16-alpine | 5432 | Base de données avec healthcheck |
-| `redis` | redis:7-alpine | 6379 | Cache + broker Celery |
-| `api` | Dockerfile custom | 8000 | Django + gunicorn (4 workers) |
+| `redis` | redis:7-alpine | 6379 | Cache + broker Celery + Channels layer |
+| `api` | Dockerfile custom | 8000 | Django + Daphne ASGI (HTTP + WebSocket) |
 | `celery` | Dockerfile custom | — | Worker Celery (2 concurrency) |
 | `celery-beat` | Dockerfile custom | — | Planificateur tâches périodiques |
 
@@ -407,7 +445,8 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 ```bash
 cd backends
 docker compose up --build
-# API disponible sur http://localhost:8000/api/
+# API REST disponible sur http://localhost:8000/api/
+# WebSocket disponible sur ws://localhost:8000/ws/messaging/?token=<jwt>
 ```
 
 ---
@@ -424,8 +463,9 @@ docker compose up --build
 | Composant | Technique |
 |-----------|-----------|
 | **DB** | PostgreSQL partitionné + PgBouncer + read replicas |
-| **Cache** | Redis pour sessions, dashboards, classements |
+| **Cache** | Redis pour sessions, dashboards, classements, channel layer |
 | **Async** | Celery 5 tâches (notifications, PDF, paiements) |
+| **Realtime** | Django Channels (WebSocket) + Redis channel layer |
 | **CDN** | CloudFront / Cloudflare pour frontend et fichiers |
 | **API** | Rate limiting par école (1000/h) + auth (20/min) |
 | **Monitoring** | Prometheus + Grafana, Sentry |
@@ -452,9 +492,52 @@ docker compose up --build
 
 ---
 
-## 1️⃣3️⃣ Roadmap
+## 1️⃣3️⃣ Temps réel (WebSocket)
 
-### ✅ Implémenté (Lots 1–5 + Backend)
+### Architecture
+
+```
+Frontend (useRealtimeMessaging)          Backend (Django Channels)
+┌──────────────────────┐                ┌──────────────────────────┐
+│ WebSocket client     │  WSS connect   │ Daphne ASGI Server       │
+│ ?token=<jwt>         │ ─────────────► │ JWTAuthMiddleware        │
+│                      │                │ → MessagingConsumer      │
+│ Auto-reconnect       │  new_message   │   → group: user_{id}    │
+│ (exp. backoff)       │ ◄───────────── │                          │
+│                      │                │ REST POST /messages/     │
+│ React Query cache    │  pong          │ → _broadcast_new_message │
+│ invalidation         │ ◄───────────── │ → channel_layer.group_   │
+│                      │                │   send() to participants │
+│ Browser notifications│                │                          │
+│ (Notification API)   │                │ Redis Channel Layer      │
+│                      │  ping (30s)    │ (pub/sub entre workers)  │
+│ Toast in-app         │ ──────────────►│                          │
+└──────────────────────┘                └──────────────────────────┘
+```
+
+### Protocole WebSocket
+
+| Direction | Type | Payload | Description |
+|-----------|------|---------|-------------|
+| Client → Server | `ping` | — | Heartbeat (toutes les 30s) |
+| Client → Server | `mark_read` | `{conversation_id}` | Marquer messages comme lus |
+| Server → Client | `connected` | `{user_id}` | Confirmation de connexion |
+| Server → Client | `pong` | — | Réponse heartbeat |
+| Server → Client | `new_message` | `{message: {...}}` | Nouveau message (broadcast) |
+| Server → Client | `conversation_updated` | `{conversation: {...}}` | Conversation mise à jour |
+| Server → Client | `read_confirmed` | `{conversation_id}` | Confirmation de lecture |
+
+### Frontend — Dégradation gracieuse
+
+- **Avec backend WebSocket** : Connexion `wss://`, messages instantanés, notifications browser push
+- **Sans backend (mock)** : Fallback polling 10s via React Query `refetchInterval`, pas de notifications browser
+- **Indicateur visuel** : Icône Wifi (vert = connecté) / WifiOff (gris = polling) dans le header messagerie
+
+---
+
+## 1️⃣4️⃣ Roadmap
+
+### ✅ Implémenté (Lots 1–6 + Backend + WebSocket)
 
 - Landing page, login avec 7 rôles
 - 7 dashboards (admin, teacher, parent, student, accountant, director, super-admin)
@@ -470,24 +553,27 @@ docker compose up --build
 - Import/Export CSV (élèves, notes, paiements) avec validation
 - Vue super-admin multi-école (comparaisons, KPI globaux)
 - Architecture multi-tenant (SchoolProvider + X-School-ID)
-- Backend Django REST complet (18 modèles, 18 ViewSets)
+- Backend Django REST complet (21 modèles, 19 ViewSets)
 - 5 tâches Celery (notifications auto, PDF bulletins, paiements en retard)
-- Docker Compose (5 services)
+- Docker Compose (5 services — Daphne ASGI)
 - Authentification JWT avec protection routes + refresh auto
+- **Module 14 — Emploi du temps avancé** : drag & drop HTML5 natif, détection de conflits visuels, couleurs par matière, vue par classe/enseignant, impression, création de créneaux via dialogue
+- **Module 15 — Messagerie interne** : conversations multi-participants entre rôles, envoi de messages, badges non-lus, création de conversations avec sélection de contacts, interface split-panel responsive
+- **Endpoints Django messagerie** : ViewSets conversations, messages, contacts + sérialiseurs complets
+- **WebSocket temps réel** : Django Channels + Daphne ASGI, `MessagingConsumer` (new_message, mark_read, ping/pong), `JWTAuthMiddleware` pour WS, broadcast automatique aux participants, Redis channel layer
+- **Frontend temps réel** : `useRealtimeMessaging` hook (auto-reconnect backoff exponentiel, heartbeat 30s, invalidation React Query, notifications browser push via Notification API, toasts in-app, indicateur visuel connexion)
 
 ### 🔜 À implémenter
 
 | Priorité | Module | Détail |
 |----------|--------|--------|
 | 🔴 Haute | Upload S3 | Presigned URLs pour épreuves/corrections |
-| 🟡 Moyenne | Notifications temps réel | WebSocket / SSE |
-| 🟡 Moyenne | Messagerie interne | Chat entre rôles |
-| 🟡 Moyenne | Emploi du temps drag & drop | Interface visuelle avancée |
 | 🟡 Moyenne | Intégration Stripe | Paiements en ligne |
+| 🟡 Moyenne | Tests unitaires | Django tests + Vitest frontend |
 | 🟢 Basse | WhatsApp API | Notifications parents |
 | 🟢 Basse | PWA | Mode hors-ligne, installation mobile |
 | 🟢 Basse | i18n | Support multilingue |
 
 ---
 
-*Document mis à jour le 08/03/2026 — Architecture complète Lots 1–5 + Backend Django + Celery + Docker.*
+*Document mis à jour le 08/03/2026 — Architecture complète Lots 1–6 + Backend Django + Celery + Docker + Emploi du temps drag & drop + Messagerie interne + WebSocket temps réel (Django Channels + Daphne ASGI).*

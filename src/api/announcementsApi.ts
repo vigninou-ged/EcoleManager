@@ -11,7 +11,7 @@ const mockAnnouncements: Announcement[] = [
     author_id: "u1",
     author_name: "Directeur",
     created_at: "2025-08-25",
-    target_roles: ["admin", "teacher", "parent", "student"],
+    target_roles: ["directeur", "enseignant", "parent", "eleve"],
   },
   {
     id: "ann2",
@@ -20,7 +20,7 @@ const mockAnnouncements: Announcement[] = [
     author_id: "u1",
     author_name: "Directeur",
     created_at: "2025-12-01",
-    target_roles: ["admin", "teacher"],
+    target_roles: ["directeur", "enseignant"],
   },
 ];
 

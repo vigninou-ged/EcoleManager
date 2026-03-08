@@ -1,10 +1,21 @@
 import { useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, FileText, Trophy } from "lucide-react";
+import { ArrowLeft, FileText, Trophy, Camera, Edit2, Save, CheckCircle, Clock, XCircle, AlertTriangle, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
 import { students, absences, subjects, evaluations, getStudentAbsences } from "@/data/mockData";
+import { useAuth } from "@/contexts/AuthContext";
+import { getStudentCard, getKycLabel, type KycStatus } from "@/data/studentCardsData";
+import PhotoUploadDialog from "@/components/student-cards/PhotoUploadDialog";
+import { generateCardPdf, type SchoolInfo } from "@/components/student-cards/generateCardPdf";
+import { useSchool } from "@/contexts/SchoolContext";
+import StudentCardPreview from "@/components/student-cards/StudentCardPreview";
+import { studentCards, type StudentCardRecord } from "@/data/studentCardsData";
+
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -13,54 +24,82 @@ import {
   type SubjectWithCoef,
 } from "@/lib/academicEngine";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { toast } from "sonner";
 
 export default function StudentProfile() {
-  const { id } = useParams<{ id: string }>();
+  const { id: rawId } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const { currentSchool } = useSchool();
+  const schoolInfo: SchoolInfo = {
+    name: currentSchool?.name || "ÉcoleManager",
+    directorName: currentSchool?.directorName || "",
+    directorTitle: currentSchool?.directorTitle || "",
+    contactEmail: currentSchool?.contactEmail || "",
+    contactPhone: currentSchool?.contactPhone || "",
+    logoUrl: currentSchool?.logoUrl,
+    signatureUrl: currentSchool?.signatureUrl,
+  };
   const [termFilter, setTermFilter] = useState("all");
   const [subjectFilter, setSubjectFilter] = useState("all");
+  const [editing, setEditing] = useState(false);
+  const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [localCard, setLocalCard] = useState<StudentCardRecord | null>(null);
+
+  const isOwnProfile = rawId === "me" && user?.role === "eleve";
+
+  // Resolve "me" to the actual student ID for the logged-in élève
+  const id = useMemo(() => {
+    if (rawId === "me" && user?.role === "eleve") {
+      const match = students.find(s => s.email === user.email);
+      return match?.id || rawId;
+    }
+    return rawId;
+  }, [rawId, user]);
 
   const student = students.find(s => s.id === id);
-  if (!student) {
-    return (
-      <DashboardLayout role="admin">
-        <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-          <p>Élève non trouvé</p>
-          <Link to="/admin"><Button variant="outline" className="mt-4">Retour</Button></Link>
-        </div>
-      </DashboardLayout>
-    );
-  }
+
+  // Init editable fields and card data
+  useMemo(() => {
+    if (student) {
+      setEditName(student.name);
+      setEditEmail(student.email);
+      const card = studentCards.find(c => c.studentId === student.id);
+      if (card) setLocalCard({ ...card });
+    }
+  }, [student?.id]);
 
   const subjectsWithCoef: SubjectWithCoef[] = subjects.map(s => ({
     id: s.id, name: s.name, coefficient: s.coefficient,
   }));
 
   const term = termFilter !== "all" ? parseInt(termFilter) : undefined;
-  const studentAbsences = getStudentAbsences(student.id);
+  const studentAbsences = student ? getStudentAbsences(student.id) : [];
 
   // Academic calculations
   const subjectAvgs = useMemo(
-    () => computeSubjectAverages(evaluations as any, subjectsWithCoef, student.id, term),
-    [student.id, term]
+    () => student ? computeSubjectAverages(evaluations as any, subjectsWithCoef, student.id, term) : [],
+    [student?.id, term]
   );
   const moyenneGenerale = computeGeneralAverage(subjectAvgs);
   const { status } = getDeliberationStatus(moyenneGenerale);
 
   // Ranking in class
-  const classStudents = students.filter(s => s.class === student.class);
+  const classStudents = student ? students.filter(s => s.class === student.class) : [];
   const classAverages = classStudents.map(s => ({
     student_id: s.id,
     moyenne: computeGeneralAverage(computeSubjectAverages(evaluations as any, subjectsWithCoef, s.id, term)),
   }));
   const rankings = computeRankings(classAverages);
-  const rank = rankings.find(r => r.student_id === student.id)?.rank || 0;
+  const rank = student ? (rankings.find(r => r.student_id === student.id)?.rank || 0) : 0;
 
   // Charts: evolution by term
-  const termEvolution = [1, 2, 3].map(t => {
+  const termEvolution = student ? [1, 2, 3].map(t => {
     const avgs = computeSubjectAverages(evaluations as any, subjectsWithCoef, student.id, t);
     const moy = computeGeneralAverage(avgs);
     return { trimestre: `T${t}`, moyenne: moy || null };
-  }).filter(t => t.moyenne !== null && t.moyenne > 0);
+  }).filter(t => t.moyenne !== null && t.moyenne > 0) : [];
 
   // Performance by subject
   const subjectPerformance = subjectAvgs.map(sa => ({
@@ -78,12 +117,23 @@ export default function StudentProfile() {
   ];
 
   // Filter evaluations for table
-  const studentEvals = evaluations.filter(e => {
+  const studentEvals = student ? evaluations.filter(e => {
     if (e.student_id !== student.id) return false;
     if (termFilter !== "all" && e.term !== parseInt(termFilter)) return false;
     if (subjectFilter !== "all" && e.subject_id !== subjectFilter) return false;
     return true;
-  });
+  }) : [];
+
+  if (!student) {
+    return (
+      <DashboardLayout>
+        <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
+          <p>Élève non trouvé</p>
+          <Link to="/admin"><Button variant="outline" className="mt-4">Retour</Button></Link>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   const statusColor = (s: string) => {
     switch (s) {
@@ -95,7 +145,7 @@ export default function StudentProfile() {
   };
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -113,6 +163,125 @@ export default function StudentProfile() {
             </Button>
           </Link>
         </div>
+
+        {/* Editable Profile Section (visible to student on own profile) */}
+        {isOwnProfile && (
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Mon profil</CardTitle>
+                {!editing ? (
+                  <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                    <Edit2 className="w-4 h-4 mr-2" /> Modifier
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => {
+                    setEditing(false);
+                    toast.success("Informations mises à jour (simulation)");
+                  }}>
+                    <Save className="w-4 h-4 mr-2" /> Enregistrer
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col md:flex-row gap-6">
+                {/* Photo + KYC */}
+                <div className="flex flex-col items-center gap-3">
+                  <div
+                    className="w-24 h-24 rounded-2xl bg-primary/10 flex items-center justify-center overflow-hidden cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all"
+                    onClick={() => setPhotoDialogOpen(true)}
+                  >
+                    {localCard?.photo ? (
+                      <img src={localCard.photo} alt="Photo" className="w-full h-full object-cover" />
+                    ) : (
+                      <Camera className="w-8 h-8 text-muted-foreground" />
+                    )}
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setPhotoDialogOpen(true)} className="gap-1.5">
+                    <Camera className="w-3.5 h-3.5" />
+                    {localCard?.photo ? "Changer la photo" : "Ajouter une photo"}
+                  </Button>
+                  {/* KYC Status */}
+                  {localCard && (
+                    <Badge
+                      variant={
+                        localCard.kycStatus === "verified" ? "default" :
+                        localCard.kycStatus === "pending" ? "secondary" :
+                        localCard.kycStatus === "rejected" ? "destructive" : "outline"
+                      }
+                      className="gap-1"
+                    >
+                      {localCard.kycStatus === "verified" && <CheckCircle className="w-3 h-3" />}
+                      {localCard.kycStatus === "pending" && <Clock className="w-3 h-3" />}
+                      {localCard.kycStatus === "rejected" && <XCircle className="w-3 h-3" />}
+                      {localCard.kycStatus === "none" && <AlertTriangle className="w-3 h-3" />}
+                      KYC : {getKycLabel(localCard.kycStatus)}
+                    </Badge>
+                  )}
+                </div>
+
+                {/* Info fields */}
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">Nom complet</label>
+                    {editing ? (
+                      <Input value={editName} onChange={e => setEditName(e.target.value)} />
+                    ) : (
+                      <p className="text-sm font-medium text-foreground">{editName}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">Email</label>
+                    {editing ? (
+                      <Input value={editEmail} onChange={e => setEditEmail(e.target.value)} />
+                    ) : (
+                      <p className="text-sm font-medium text-foreground">{editEmail}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">Classe</label>
+                    <p className="text-sm font-medium text-foreground">{student.class}</p>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">N° Étudiant</label>
+                    <p className="text-sm font-medium text-foreground font-mono">{localCard?.studentNumber || "—"}</p>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">Date de naissance</label>
+                    <p className="text-sm font-medium text-foreground">
+                      {localCard?.dateOfBirth ? new Date(localCard.dateOfBirth).toLocaleDateString("fr-FR") : "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium mb-1 block">Parent</label>
+                    <p className="text-sm font-medium text-foreground">{student.parentName}</p>
+                  </div>
+                </div>
+
+                {/* Card preview if active */}
+                {localCard && (localCard.cardStatus === "active" || localCard.cardStatus === "reissued") && (
+                  <div className="flex flex-col items-center gap-3">
+                    <p className="text-xs text-muted-foreground font-medium">Ma carte</p>
+                    <div className="transform scale-75 origin-top">
+                      <StudentCardPreview student={student} card={localCard} />
+                    </div>
+                    <Button
+                      size="sm"
+                      className="gap-2"
+                      onClick={() => {
+                        generateCardPdf(student, localCard, schoolInfo);
+                        toast.success("Carte téléchargée en PDF");
+                      }}
+                    >
+                      <CreditCard className="w-4 h-4" /> Télécharger ma carte
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Summary with academic data */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
@@ -299,6 +468,23 @@ export default function StudentProfile() {
           </div>
         </div>
       </div>
+
+      {/* Photo Upload Dialog for KYC */}
+      {isOwnProfile && student && (
+        <PhotoUploadDialog
+          open={photoDialogOpen}
+          onOpenChange={setPhotoDialogOpen}
+          studentName={student.name}
+          onPhotoValidated={(photoUrl, kycPassed) => {
+            setLocalCard(prev => prev ? {
+              ...prev,
+              photo: photoUrl,
+              kycStatus: kycPassed ? "verified" as KycStatus : "pending" as KycStatus,
+            } : prev);
+            toast.success(kycPassed ? "Photo validée — KYC vérifié ✓" : "Photo soumise — en attente de validation");
+          }}
+        />
+      )}
     </DashboardLayout>
   );
 }

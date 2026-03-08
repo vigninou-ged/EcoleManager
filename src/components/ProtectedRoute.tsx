@@ -27,17 +27,17 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    // Redirect to the user's default dashboard
     const defaultRoutes: Record<UserRole, string> = {
-      admin: "/dashboard",
-      teacher: "/teacher",
+      directeur: "/directeur",
+      censeur: "/censeur",
+      secretaire: "/secretaire",
+      comptable: "/comptable",
+      enseignant: "/enseignant",
       parent: "/parent",
-      student: "/student/me",
-      accountant: "/accountant",
-      director: "/director",
+      eleve: "/eleve/me",
       superadmin: "/super-admin",
     };
-    return <Navigate to={defaultRoutes[user.role] || "/dashboard"} replace />;
+    return <Navigate to={defaultRoutes[user.role] || "/directeur"} replace />;
   }
 
   return <>{children}</>;

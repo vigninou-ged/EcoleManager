@@ -51,9 +51,19 @@ class RegisterSerializer(serializers.Serializer):
 # ─── School ──────────────────────────────────────────────────
 
 class SchoolSerializer(serializers.ModelSerializer):
+    # Map backend snake_case to frontend camelCase
+    directorName = serializers.CharField(source='director_name', required=False)
+    directorTitle = serializers.CharField(source='director_title', required=False)
+    contactEmail = serializers.EmailField(source='contact_email', required=False)
+    contactPhone = serializers.CharField(source='contact_phone', required=False)
+    logoUrl = serializers.URLField(source='logo_url', required=False, allow_blank=True)
+    signatureUrl = serializers.URLField(source='signature_url', required=False, allow_blank=True)
+
     class Meta:
         model = School
-        fields = '__all__'
+        fields = ['id', 'name', 'code', 'city', 'type', 'academic_system', 'is_active',
+                  'directorName', 'directorTitle', 'contactEmail', 'contactPhone',
+                  'logoUrl', 'signatureUrl', 'created_at']
         read_only_fields = ['id', 'created_at']
 
 
@@ -100,7 +110,7 @@ class ClassSerializer(serializers.ModelSerializer):
     student_count = serializers.IntegerField(source='students.count', read_only=True)
     student_ids = serializers.SerializerMethodField()
     teacher_ids = serializers.SerializerMethodField()
-    academic_year_id = serializers.UUIDField(source='academic_year_id', read_only=True)
+    academic_year_id = serializers.UUIDField(read_only=True)
 
     class Meta:
         model = Class
@@ -142,12 +152,15 @@ class SubjectSerializer(serializers.ModelSerializer):
 
 class StudentSerializer(serializers.ModelSerializer):
     class_name = serializers.CharField(source='current_class.name', read_only=True, default='')
-    parent_id = serializers.CharField(source='parent_id', read_only=True, default=None)
+    parent_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Student
         fields = ['id', 'name', 'email', 'current_class', 'class_name', 'parent', 'parent_id', 'parent_name']
         read_only_fields = ['id']
+
+    def get_parent_id(self, obj):
+        return str(obj.parent_id) if obj.parent_id else None
 
 
 class TeacherSerializer(serializers.ModelSerializer):

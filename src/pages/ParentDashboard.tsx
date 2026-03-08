@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Bell, Eye, FileText, GraduationCap, AlertTriangle, CheckCircle, TrendingUp, TrendingDown, Users } from "lucide-react";
+import { Bell, Eye, FileText, GraduationCap, AlertTriangle, CheckCircle, TrendingUp, TrendingDown, Users, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,6 +10,7 @@ import StatCard from "@/components/StatCard";
 import { students, grades, absences, notifications, evaluations, subjects, getStudentAverage, getStudentAbsences, getSubjectName } from "@/data/mockData";
 import { cn } from "@/lib/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts";
+import ParentPayments from "@/components/payments/ParentPayments";
 
 // Mock: parent p1 has child st1. We also add p2, p6 for demo multi-child
 const parentId = "p1";
@@ -268,6 +269,15 @@ export default function ParentDashboard() {
               <Link to="/rankings">
                 <Button variant="outline"><TrendingUp className="w-4 h-4 mr-2" /> Classement</Button>
               </Link>
+            </div>
+
+            {/* Payments section */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <CreditCard className="w-5 h-5" />
+                Paiements & Frais scolaires
+              </h2>
+              <ParentPayments studentId={selectedChild.id} studentName={selectedChild.name} />
             </div>
           </>
         )}

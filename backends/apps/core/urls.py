@@ -44,6 +44,12 @@ urlpatterns = [
     # Statistics
     path('statistics/dashboard/', views.dashboard_stats, name='stats-dashboard'),
 
+    # Rankings
+    path('rankings/', views.rankings_view, name='rankings'),
+
+    # Bulletin PDF generation
+    path('bulletins/generate/', views.generate_bulletin_view, name='bulletin-generate'),
+
     # Messaging contacts
     path('messaging/contacts/', views.messaging_contacts, name='messaging-contacts'),
 

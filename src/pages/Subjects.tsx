@@ -56,7 +56,7 @@ export default function Subjects() {
   const getTeacherName = (id: string) => mockTeachers.find(t => t.id === id)?.name || "—";
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout>
       <div className="space-y-8">
         <div className="flex items-center justify-between">
           <div>
