@@ -14,7 +14,7 @@ import {
   Search, CreditCard, CheckCircle, XCircle, Clock, AlertTriangle,
   Download, RefreshCw, Camera, Eye, Users, ShieldCheck, Ban, Printer, ImagePlus,
 } from "lucide-react";
-import { students, classes } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   studentCards, getStudentCard, getKycLabel, getCardStatusLabel,
   type StudentCardRecord, type KycStatus, type CardStatus,
@@ -39,6 +39,7 @@ const CARD_BADGE: Record<CardStatus, { variant: "default" | "secondary" | "destr
 };
 
 export default function StudentCards() {
+  const { students, classes } = useTenantData();
   const { currentSchool, updateSchoolLogo } = useSchool();
   const schoolInfo: SchoolInfo = {
     name: currentSchool?.name || "ÉcoleManager",
@@ -89,14 +90,14 @@ export default function StudentCards() {
       const matchKyc = kycFilter === "all" || (card?.kycStatus || "none") === kycFilter;
       return matchSearch && matchClass && matchKyc;
     });
-  }, [search, classFilter, kycFilter, cards]);
+  }, [search, classFilter, kycFilter, cards, students]);
 
   const stats = useMemo(() => ({
     total: students.length,
     verified: cards.filter(c => c.kycStatus === "verified").length,
     activeCards: cards.filter(c => c.cardStatus === "active").length,
     pending: cards.filter(c => c.kycStatus === "pending").length,
-  }), [cards]);
+  }), [cards, students]);
 
   // Printable = has active or reissued card
   const printableSelected = useMemo(() => {
@@ -390,39 +391,27 @@ export default function StudentCards() {
             </div>
           </CardContent>
         </Card>
-      </div>
 
-      {/* Photo Upload Dialog */}
-      {selectedStudentId && (
+        {/* Photo upload dialog */}
         <PhotoUploadDialog
           open={photoDialogOpen}
           onOpenChange={setPhotoDialogOpen}
-          studentName={students.find(s => s.id === selectedStudentId)?.name || ""}
+          studentName={selectedStudentId ? students.find(s => s.id === selectedStudentId)?.name || "" : ""}
           onPhotoValidated={handlePhotoValidated}
         />
-      )}
 
-      {/* Card Preview Dialog */}
-      <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Aperçu de la carte</DialogTitle>
-          </DialogHeader>
-          <div className="flex justify-center py-4">
+        {/* Card preview dialog */}
+        <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Aperçu de la carte</DialogTitle>
+            </DialogHeader>
             {previewStudent && previewCard && (
               <StudentCardPreview student={previewStudent} card={previewCard} />
             )}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPreviewDialogOpen(false)}>Fermer</Button>
-            {previewStudentId && (
-              <Button onClick={() => handleDownloadCard(previewStudentId!)}>
-                <Download className="w-4 h-4 mr-2" /> Télécharger PDF
-              </Button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+          </DialogContent>
+        </Dialog>
+      </div>
     </DashboardLayout>
   );
 }

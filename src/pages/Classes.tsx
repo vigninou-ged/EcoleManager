@@ -1,8 +1,13 @@
 import { Users } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
-import { classes, students, absences, getStudentAverage } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
+import { useTenant } from "@/contexts/TenantContext";
 
 export default function Classes() {
+  // 🔒 Données filtrées par tenant (école courante uniquement)
+  const { classes, students, absences, getStudentAverage } = useTenantData();
+  const { withTenantProtection } = useTenant();
+
   const classData = classes.map(c => {
     const classStudents = students.filter(s => s.class === c);
     const avgs = classStudents.map(s => getStudentAverage(s.id));
@@ -11,7 +16,7 @@ export default function Classes() {
     return { name: c, students: classStudents.length, average: avg, absences: absCount };
   });
 
-  return (
+  const ClassesContent = withTenantProtection(() => (
     <DashboardLayout>
       <div className="space-y-8">
         <div>
@@ -47,5 +52,7 @@ export default function Classes() {
         </div>
       </div>
     </DashboardLayout>
-  );
+  ));
+
+  return <ClassesContent />;
 }

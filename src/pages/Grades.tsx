@@ -3,12 +3,15 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
-import { grades, students, subjects, getSubjectName } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 
 export default function Grades() {
+  const { grades, students, subjects } = useTenantData();
   const [search, setSearch] = useState("");
   const [termFilter, setTermFilter] = useState("all");
   const [subjectFilter, setSubjectFilter] = useState("all");
+
+  const getSubjectName = (subjectId: string) => subjects.find(s => s.id === subjectId)?.name || "Inconnu";
 
   const filtered = grades.filter(g => {
     const student = students.find(s => s.id === g.studentId);

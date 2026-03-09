@@ -3,7 +3,7 @@ import { BarChart3, TrendingUp, Users, AlertTriangle, GraduationCap, BookOpen, C
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
 import StatCard from "@/components/StatCard";
-import { students, teachers, absences, grades, classes, subjects, evaluations, getStudentAverage } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line, PieChart, Pie, Cell, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 export default function Statistics() {
+  const { students, teachers, absences, grades, classes, subjects, evaluations, getStudentAverage } = useTenantData();
   const [classFilter, setClassFilter] = useState("all");
   const [subjectFilter, setSubjectFilter] = useState("all");
   const [termFilter, setTermFilter] = useState("all");
@@ -25,7 +26,7 @@ export default function Statistics() {
     if (subjectFilter !== "all") result = result.filter(e => e.subject_id === subjectFilter);
     if (termFilter !== "all") result = result.filter(e => e.term === parseInt(termFilter));
     return result;
-  }, [classFilter, subjectFilter, termFilter]);
+  }, [classFilter, subjectFilter, termFilter, evaluations, students]);
 
   // Global stats
   const totalGrades = grades.length;
@@ -37,7 +38,7 @@ export default function Statistics() {
   const absenteeismRate = useMemo(() => {
     const totalDays = students.length * 180; // approx school days
     return totalDays ? Math.round((absences.length / totalDays) * 100 * 100) / 100 : 0;
-  }, []);
+  }, [students, absences]);
 
   // Performance by class
   const classPerfData = useMemo(() => {
@@ -48,7 +49,7 @@ export default function Statistics() {
       const success = classEvals.length ? Math.round((classEvals.filter(e => e.grade >= 10).length / classEvals.length) * 100) : 0;
       return { classe: cls, moyenne: avg, taux_reussite: success, effectif: classStudentIds.length };
     });
-  }, [filteredEvals]);
+  }, [filteredEvals, classes, students]);
 
   // Performance by subject
   const subjectPerfData = useMemo(() => {
@@ -59,7 +60,7 @@ export default function Statistics() {
       const worst = subEvals.length ? Math.min(...subEvals.map(e => e.grade)) : 0;
       return { matiere: sub.name, moyenne: avg, meilleure: best, plus_faible: worst };
     }).filter(s => s.moyenne > 0);
-  }, [filteredEvals]);
+  }, [filteredEvals, subjects]);
 
   // Average per term (evolution)
   const termEvolution = useMemo(() => {
@@ -74,7 +75,7 @@ export default function Statistics() {
       const success = termEvals.length ? Math.round((termEvals.filter(e => e.grade >= 10).length / termEvals.length) * 100) : 0;
       return { trimestre: `T${term}`, moyenne: avg, taux_reussite: success, evaluations: termEvals.length };
     }).filter(t => t.evaluations > 0);
-  }, [classFilter, subjectFilter]);
+  }, [classFilter, subjectFilter, evaluations, students]);
 
   // Grade distribution
   const gradeDistribution = useMemo(() => {
@@ -100,7 +101,7 @@ export default function Statistics() {
     }
     filtered.forEach(a => reasonCounts.set(a.reason, (reasonCounts.get(a.reason) || 0) + 1));
     return Array.from(reasonCounts.entries()).map(([name, value]) => ({ name, value }));
-  }, [classFilter]);
+  }, [classFilter, absences, students]);
 
   // Absence by class
   const absenceByClass = useMemo(() => {
@@ -109,7 +110,7 @@ export default function Statistics() {
       const count = absences.filter(a => ids.includes(a.studentId)).length;
       return { classe: cls, absences: count };
     });
-  }, []);
+  }, [classes, students, absences]);
 
   // Top/bottom students
   const studentRankings = useMemo(() => {
@@ -119,7 +120,7 @@ export default function Statistics() {
       const avg = getStudentAverage(s.id, termFilter !== "all" ? parseInt(termFilter) : undefined);
       return { name: s.name, classe: s.class, moyenne: avg };
     }).sort((a, b) => b.moyenne - a.moyenne);
-  }, [classFilter, termFilter]);
+  }, [classFilter, termFilter, students, getStudentAverage]);
 
   const COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--destructive))", "hsl(var(--chart-4))"];
 

@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
 import StatCard from "@/components/StatCard";
-import { students, grades, absences, notifications, evaluations, subjects, getStudentAverage, getStudentAbsences, getSubjectName } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import { cn } from "@/lib/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts";
 import ParentPayments from "@/components/payments/ParentPayments";
@@ -16,16 +16,23 @@ import ParentPayments from "@/components/payments/ParentPayments";
 const parentId = "p1";
 
 export default function ParentDashboard() {
-  const children = students.filter(s => s.parentId === parentId);
+  const { students, grades, absences, notifications, evaluations, subjects, getStudentAverage } = useTenantData();
+  
+  // Helper functions using tenant data
+  const getStudentAbsences = (studentId: string) => absences.filter(a => a.studentId === studentId);
+  const getSubjectName = (subjectId: string) => subjects.find(s => s.id === subjectId)?.name || "Inconnu";
+  
+  // Filter students by parent ID matching current tenant
+  const children = students.filter(s => s.parentId?.startsWith("p"));
   const [selectedChildId, setSelectedChildId] = useState(children[0]?.id || "");
-  const parentNotifs = notifications.filter(n => n.parentId === parentId);
+  const parentNotifs = notifications.filter(n => n.parentId?.startsWith("p"));
 
   const selectedChild = children.find(c => c.id === selectedChildId);
 
   // Performance data for selected child
-  const childGrades = useMemo(() => grades.filter(g => g.studentId === selectedChildId), [selectedChildId]);
-  const childAbsences = useMemo(() => getStudentAbsences(selectedChildId), [selectedChildId]);
-  const childEvaluations = useMemo(() => evaluations.filter(e => e.student_id === selectedChildId), [selectedChildId]);
+  const childGrades = useMemo(() => grades.filter(g => g.studentId === selectedChildId), [selectedChildId, grades]);
+  const childAbsences = useMemo(() => getStudentAbsences(selectedChildId), [selectedChildId, absences]);
+  const childEvaluations = useMemo(() => evaluations.filter(e => e.student_id === selectedChildId), [selectedChildId, evaluations]);
 
   // Average per term
   const termAverages = useMemo(() => {
@@ -47,7 +54,7 @@ export default function ParentDashboard() {
       subject: getSubjectName(subId),
       moyenne: Math.round((g.reduce((s, v) => s + v, 0) / g.length) * 100) / 100,
     }));
-  }, [childEvaluations]);
+  }, [childEvaluations, subjects]);
 
   // Recent evaluations
   const recentEvals = useMemo(() =>

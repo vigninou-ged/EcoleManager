@@ -29,9 +29,17 @@ class ApiClient {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
+    // 🔒 CRITÈRE SÉCURITAIRE: Forcer l'inclusion des headers tenant
     const schoolId = localStorage.getItem("current_school_id");
-    if (schoolId) {
+    if (!schoolId) {
+      console.error("🔒 SECURITY ALERT: No tenant ID found in localStorage");
+      // En mode développement, on peut continuer, mais en production cela devrait être bloqué
+      if (import.meta.env.PROD) {
+        throw new Error("Tenant ID required for all API calls");
+      }
+    } else {
       headers["X-School-ID"] = schoolId;
+      headers["X-Tenant-Id"] = schoolId; // Header additionnel pour la sécurité
     }
 
     return headers;

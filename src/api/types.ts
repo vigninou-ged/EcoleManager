@@ -128,16 +128,6 @@ export interface Announcement {
   target_roles: UserRole[];
 }
 
-export interface LibraryResource {
-  id: string;
-  title: string;
-  description: string;
-  file_url: string;
-  subject_id: string;
-  subject_name: string;
-  uploaded_by: string;
-  created_at: string;
-}
 
 // ─── New Academic Types ────────────────────────────────────
 

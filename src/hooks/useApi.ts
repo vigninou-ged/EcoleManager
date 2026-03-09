@@ -11,7 +11,7 @@ import { teachersApi } from "@/api/teachersApi";
 import { notificationsApi } from "@/api/notificationsApi";
 
 import { announcementsApi } from "@/api/announcementsApi";
-import { libraryApi } from "@/api/libraryApi";
+
 import { evaluationsApi } from "@/api/evaluationsApi";
 import { deliberationsApi } from "@/api/deliberationsApi";
 import { evaluationDocsApi } from "@/api/evaluationDocsApi";
@@ -190,13 +190,6 @@ export function useAnnouncements() {
   });
 }
 
-// ─── Library ─────────────────────────────────────────────
-export function useLibrary(params?: { subject_id?: string }) {
-  return useQuery({
-    queryKey: ["library", params],
-    queryFn: () => libraryApi.getAll(params),
-  });
-}
 
 // ─── Evaluations (Interrogations + Devoirs) ──────────────
 export function useEvaluations(params?: { student_id?: string; subject_id?: string; term?: string; type?: string }) {

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import DashboardLayout from "@/components/DashboardLayout";
 import { useEvaluations, useCreateEvaluation, useSubjects } from "@/hooks/useApi";
 import { useEvaluationDocs, useUploadEvaluationDoc, useDeleteEvaluationDoc } from "@/hooks/useApi";
-import { students, classes, subjects as mockSubjects } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import { isGradeLocked, getLockMessage, computeAverage } from "@/lib/academicEngine";
 import { toast } from "sonner";
 
@@ -18,6 +18,7 @@ interface InterrogationsProps {
 }
 
 export default function EvaluationsPage({ evalType = "interrogation" }: InterrogationsProps) {
+  const { students, classes, subjects: tenantSubjects } = useTenantData();
   const isInterro = evalType === "interrogation";
   const title = isInterro ? "Notes d'interrogation" : "Notes de devoir";
 
@@ -52,7 +53,7 @@ export default function EvaluationsPage({ evalType = "interrogation" }: Interrog
   const classStudentIds = useMemo(() => {
     if (classFilter === "all") return students.map(s => s.id);
     return students.filter(s => s.class === classFilter).map(s => s.id);
-  }, [classFilter]);
+  }, [classFilter, students]);
 
   const filtered = useMemo(() =>
     evaluations.filter(e => classStudentIds.includes(e.student_id)),
@@ -71,7 +72,7 @@ export default function EvaluationsPage({ evalType = "interrogation" }: Interrog
       student_name: students.find(s => s.id === sid)?.name || "—",
       moyenne: computeAverage(grades),
     }));
-  }, [filtered]);
+  }, [filtered, students]);
 
   const handleCreate = () => {
     const val = parseFloat(gradeValue);
@@ -106,7 +107,7 @@ export default function EvaluationsPage({ evalType = "interrogation" }: Interrog
   };
 
   const getStudentName = (id: string) => students.find(s => s.id === id)?.name || "—";
-  const getSubjectName = (id: string) => mockSubjects.find(s => s.id === id)?.name || "—";
+  const getSubjectName = (id: string) => tenantSubjects.find(s => s.id === id)?.name || "—";
 
   return (
     <DashboardLayout role="enseignant">
@@ -140,7 +141,7 @@ export default function EvaluationsPage({ evalType = "interrogation" }: Interrog
                   <Select value={subjectId} onValueChange={setSubjectId}>
                     <SelectTrigger><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>
-                      {mockSubjects.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                      {tenantSubjects.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -193,7 +194,7 @@ export default function EvaluationsPage({ evalType = "interrogation" }: Interrog
             <SelectTrigger className="w-44"><SelectValue placeholder="Matière" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Toutes</SelectItem>
-              {mockSubjects.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              {tenantSubjects.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={termFilter} onValueChange={setTermFilter}>

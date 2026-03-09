@@ -3,7 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Download, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DashboardLayout from "@/components/DashboardLayout";
-import { students, subjects, evaluations } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -16,6 +16,7 @@ import autoTable from "jspdf-autotable";
 
 export default function ReportCard() {
   const { id } = useParams<{ id: string }>();
+  const { students, subjects, evaluations } = useTenantData();
   const student = students.find(s => s.id === id);
 
   if (!student) {

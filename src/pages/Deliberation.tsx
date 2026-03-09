@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useValidateDeliberation, useDeliberations } from "@/hooks/useApi";
-import { students, classes, subjects, evaluations } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -15,14 +15,15 @@ import {
 import { toast } from "sonner";
 
 export default function Deliberation() {
-  const [classFilter, setClassFilter] = useState(classes[0]);
+  const { students, classes, subjects, evaluations } = useTenantData();
+  const [classFilter, setClassFilter] = useState(classes[0] || "");
   const [termFilter, setTermFilter] = useState("1");
 
   const { data: deliberationRecords = [] } = useDeliberations();
   const validateDelib = useValidateDeliberation();
 
   const term = parseInt(termFilter);
-  const classStudents = useMemo(() => students.filter(s => s.class === classFilter), [classFilter]);
+  const classStudents = useMemo(() => students.filter(s => s.class === classFilter), [classFilter, students]);
 
   const subjectsWithCoef: SubjectWithCoef[] = subjects.map(s => ({
     id: s.id,
@@ -44,7 +45,7 @@ export default function Deliberation() {
         comment,
       };
     });
-  }, [classStudents, term, subjectsWithCoef]);
+  }, [classStudents, term, subjectsWithCoef, evaluations]);
 
   const rankings = useMemo(() =>
     computeRankings(studentResults.map(r => ({ student_id: r.student_id, moyenne: r.moyenne }))),

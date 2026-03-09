@@ -5,9 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { SchoolProvider } from "@/contexts/SchoolContext";
+import { TenantProvider } from "@/contexts/TenantContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
+import RegisterSchool from "./pages/RegisterSchool";
+import Help from "./pages/Help";
+import FeedbackAdmin from "./pages/FeedbackAdmin";
 import DirectorDashboard from "./pages/DirectorDashboard";
 import CenseurDashboard from "./pages/CenseurDashboard";
 import SecretaireDashboard from "./pages/SecretaireDashboard";
@@ -26,7 +30,7 @@ import Subjects from "./pages/Subjects";
 import Grades from "./pages/Grades";
 import Attendance from "./pages/Attendance";
 import Announcements from "./pages/Announcements";
-import Library from "./pages/Library";
+
 import Statistics from "./pages/Statistics";
 import EvaluationsPage from "./pages/EvaluationsPage";
 import Deliberation from "./pages/Deliberation";
@@ -51,10 +55,22 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <SchoolProvider>
+            <TenantProvider>
             <Routes>
               {/* Public routes */}
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
+              <Route path="/register-school" element={<RegisterSchool />} />
+              <Route path="/help" element={<Help />} />
+
+              <Route
+                path="/feedback-admin"
+                element={
+                  <ProtectedRoute allowedRoles={["directeur", "superadmin"]}>
+                    <FeedbackAdmin />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Dashboard routes par rôle */}
               <Route path="/directeur" element={<ProtectedRoute allowedRoles={["directeur"]}><DirectorDashboard /></ProtectedRoute>} />
@@ -76,7 +92,7 @@ const App = () => (
               <Route path="/grades" element={<ProtectedRoute allowedRoles={["enseignant", "censeur"]}><Grades /></ProtectedRoute>} />
               <Route path="/attendance" element={<ProtectedRoute allowedRoles={["enseignant", "censeur"]}><Attendance /></ProtectedRoute>} />
               <Route path="/announcements" element={<ProtectedRoute allowedRoles={["directeur", "secretaire", "enseignant", "parent"]}><Announcements /></ProtectedRoute>} />
-              <Route path="/library" element={<ProtectedRoute allowedRoles={["enseignant", "eleve", "censeur"]}><Library /></ProtectedRoute>} />
+              
               <Route path="/statistics" element={<ProtectedRoute allowedRoles={["directeur", "superadmin"]}><Statistics /></ProtectedRoute>} />
 
               <Route path="/report/:id" element={<ProtectedRoute allowedRoles={["directeur", "censeur", "enseignant", "parent"]}><ReportCard /></ProtectedRoute>} />
@@ -91,12 +107,13 @@ const App = () => (
               <Route path="/schedule" element={<ProtectedRoute allowedRoles={["censeur", "enseignant", "eleve"]}><Schedule /></ProtectedRoute>} />
               <Route path="/notifications" element={<ProtectedRoute allowedRoles={["directeur", "censeur", "secretaire", "comptable", "enseignant", "parent", "eleve", "superadmin"]}><NotificationCenter /></ProtectedRoute>} />
               <Route path="/payments" element={<ProtectedRoute allowedRoles={["comptable", "directeur", "superadmin"]}><Payments /></ProtectedRoute>} />
-              <Route path="/messaging" element={<ProtectedRoute allowedRoles={["directeur", "censeur", "secretaire", "enseignant", "parent", "eleve"]}><Messaging /></ProtectedRoute>} />
+              <Route path="/messaging" element={<ProtectedRoute allowedRoles={["directeur", "censeur", "secretaire", "enseignant", "parent"]}><Messaging /></ProtectedRoute>} />
               <Route path="/student-cards" element={<ProtectedRoute allowedRoles={["directeur"]}><StudentCards /></ProtectedRoute>} />
               <Route path="/school-settings" element={<ProtectedRoute allowedRoles={["directeur"]}><SchoolSettings /></ProtectedRoute>} />
 
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </TenantProvider>
           </SchoolProvider>
         </AuthProvider>
       </BrowserRouter>

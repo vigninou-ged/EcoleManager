@@ -12,7 +12,7 @@ export { teachersApi } from "./teachersApi";
 export { notificationsApi } from "./notificationsApi";
 
 export { announcementsApi } from "./announcementsApi";
-export { libraryApi } from "./libraryApi";
+
 export { evaluationDocsApi } from "./evaluationDocsApi";
 export { globalNotificationsApi } from "./globalNotificationsApi";
 export { paymentsApi } from "./paymentsApi";

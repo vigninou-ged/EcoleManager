@@ -5,11 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
-import { students, classes, absences, getStudentAverage } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
+import { useTenant } from "@/contexts/TenantContext";
 
 export default function Students() {
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
+  
+  // 🔒 Données filtrées par tenant (école courante uniquement)
+  const { students, classes, absences, getStudentAverage } = useTenantData();
+  const { withTenantProtection } = useTenant();
 
   const filtered = students.filter(s => {
     const matchSearch = s.name.toLowerCase().includes(search.toLowerCase());
@@ -17,7 +22,8 @@ export default function Students() {
     return matchSearch && matchClass;
   });
 
-  return (
+  // Fonction renderComponent avec protection tenant
+  const StudentsContent = withTenantProtection(() => (
     <DashboardLayout>
       <div className="space-y-8">
         <div className="flex items-center justify-between">
@@ -80,5 +86,7 @@ export default function Students() {
         </div>
       </div>
     </DashboardLayout>
-  );
+  ));
+
+  return <StudentsContent />;
 }

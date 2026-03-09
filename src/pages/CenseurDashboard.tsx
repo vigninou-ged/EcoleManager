@@ -2,9 +2,11 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, BookOpen, Calendar, ClipboardList, BarChart3, Eye } from "lucide-react";
-import { students, evaluations, absences, subjects } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 
 export default function CenseurDashboard() {
+  const { students, evaluations, absences, subjects } = useTenantData();
+  
   const totalEvals = evaluations.length;
   const totalAbsences = absences.length;
   const avgGrade = evaluations.length > 0

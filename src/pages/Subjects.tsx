@@ -7,10 +7,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useSubjects, useCreateSubject, useUpdateSubject, useDeleteSubject, useTeachers } from "@/hooks/useApi";
-import { teachers as mockTeachers, classes as mockClasses } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import { toast } from "sonner";
 
 export default function Subjects() {
+  const { teachers: tenantTeachers, classes: tenantClasses } = useTenantData();
   const { data: subjects = [] } = useSubjects();
   const createSubject = useCreateSubject();
   const updateSubject = useUpdateSubject();
@@ -53,7 +54,7 @@ export default function Subjects() {
     }
   };
 
-  const getTeacherName = (id: string) => mockTeachers.find(t => t.id === id)?.name || "—";
+  const getTeacherName = (id: string) => tenantTeachers.find(t => t.id === id)?.name || "—";
 
   return (
     <DashboardLayout>
@@ -85,7 +86,7 @@ export default function Subjects() {
                   <Select value={teacherId} onValueChange={setTeacherId}>
                     <SelectTrigger><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>
-                      {mockTeachers.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                      {tenantTeachers.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -94,7 +95,7 @@ export default function Subjects() {
                   <Select value={className} onValueChange={setClassName}>
                     <SelectTrigger><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>
-                      {mockClasses.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                      {tenantClasses.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>

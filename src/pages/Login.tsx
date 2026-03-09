@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { GraduationCap, Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { GraduationCap, Mail, Lock, Eye, EyeOff, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +90,16 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      {/* Help Link - Top Right */}
+      <div className="absolute top-4 right-4">
+        <Link to="/help">
+          <Button variant="ghost" size="sm">
+            <HelpCircle className="w-4 h-4 mr-2" />
+            Aide
+          </Button>
+        </Link>
+      </div>
+
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-3 mb-4">
@@ -174,6 +184,17 @@ export default function Login() {
             <Button variant="outline" size="sm" className="text-xs" onClick={() => quickLogin("superadmin@ecole.fr", "super123")}>
               Super Admin
             </Button>
+          </div>
+        </div>
+
+        {/* Footer Links */}
+        <div className="text-center mt-6 space-y-2">
+          <div className="flex justify-center gap-4 text-sm text-muted-foreground">
+            <Link to="/" className="hover:text-primary transition-colors">Accueil</Link>
+            <span>•</span>
+            <Link to="/register-school" className="hover:text-primary transition-colors">Inscription école</Link>
+            <span>•</span>
+            <Link to="/help" className="hover:text-primary transition-colors">Centre d'aide</Link>
           </div>
         </div>
       </div>

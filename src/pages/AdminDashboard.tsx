@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
 import StatCard from "@/components/StatCard";
-import { students, teachers, absences, classes, subjects, evaluations } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -16,6 +16,7 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 export default function AdminDashboard() {
+  const { students, teachers, absences, classes, subjects, evaluations } = useTenantData();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
 
@@ -35,7 +36,7 @@ export default function AdminDashboard() {
       student_id: s.id,
       moyenne: computeGeneralAverage(computeSubjectAverages(evaluations as any, subjectsWithCoef, s.id)),
     })),
-    [subjectsWithCoef]
+    [students, evaluations, subjectsWithCoef]
   );
 
   const getAvg = (sid: string) => studentAverages.find(sa => sa.student_id === sid)?.moyenne || 0;
@@ -52,7 +53,7 @@ export default function AdminDashboard() {
       map.set(c, computeRankings(avgs));
     });
     return map;
-  }, [studentAverages]);
+  }, [classes, students, studentAverages]);
 
   const getRank = (sid: string, cls: string) => {
     return classRankings.get(cls)?.find(r => r.student_id === sid)?.rank || "-";

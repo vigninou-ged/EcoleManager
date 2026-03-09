@@ -3,9 +3,10 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
-import { absences, students, classes } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 
 export default function Attendance() {
+  const { absences, students, classes } = useTenantData();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
 

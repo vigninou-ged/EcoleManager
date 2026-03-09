@@ -16,10 +16,11 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { paymentsApi } from "@/api/paymentsApi";
 import type { Payment, PaymentReceipt, PaymentStatus } from "@/api/types";
-import { students, classes } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import { toast } from "sonner";
 import { downloadReceipt, openReceiptPreview, type ReceiptData } from "@/lib/receiptPdf";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { useSchool } from "@/contexts/SchoolContext";
 
 const STATUS_CONFIG: Record<PaymentStatus, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: React.ElementType }> = {
   paid: { label: "Payé", variant: "default", icon: CheckCircle },
@@ -37,6 +38,8 @@ const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
 
 export default function Payments() {
+  const { students, classes } = useTenantData();
+  const { currentSchool } = useSchool();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [classFilter, setClassFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -105,7 +108,7 @@ export default function Payments() {
       const receiptData: ReceiptData = {
         receipt: result.receipt,
         payment: result.payment,
-        schoolName: "Lycée Excellence",
+        schoolName: currentSchool?.name || "Établissement",
         schoolAddress: "Dakar, Sénégal",
       };
       downloadReceipt(receiptData);
@@ -363,62 +366,56 @@ export default function Payments() {
               </Select>
             </div>
 
-            {/* Table */}
+            {/* Payments table */}
             <Card>
               <CardContent className="p-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Élève</TableHead>
-                      <TableHead>Classe</TableHead>
-                      <TableHead>Type</TableHead>
                       <TableHead>Libellé</TableHead>
+                      <TableHead>Type</TableHead>
                       <TableHead className="text-right">Montant</TableHead>
                       <TableHead className="text-right">Payé</TableHead>
-                      <TableHead className="text-right">Reste</TableHead>
-                      <TableHead>Échéance</TableHead>
                       <TableHead>Statut</TableHead>
-                      <TableHead>Actions</TableHead>
+                      <TableHead>Échéance</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.length === 0 ? (
-                      <TableRow><TableCell colSpan={10} className="py-8 text-center text-muted-foreground">Aucun paiement trouvé</TableCell></TableRow>
-                    ) : (
-                      filtered.map(p => {
-                        const config = STATUS_CONFIG[p.status];
-                        const remaining = p.amount - p.amount_paid;
-                        return (
-                          <TableRow key={p.id}>
-                            <TableCell className="font-medium">{p.student_name}</TableCell>
-                            <TableCell>{p.class_name}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline" className="text-[10px]">{TYPE_LABELS[p.type] || p.type}</Badge>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">{p.label}</TableCell>
-                            <TableCell className="text-right font-medium">{fmt(p.amount)}</TableCell>
-                            <TableCell className="text-right text-chart-2 font-medium">{fmt(p.amount_paid)}</TableCell>
-                            <TableCell className="text-right text-muted-foreground">{fmt(remaining)}</TableCell>
-                            <TableCell className="text-muted-foreground">{new Date(p.due_date).toLocaleDateString("fr-FR")}</TableCell>
-                            <TableCell><Badge variant={config.variant}>{config.label}</Badge></TableCell>
-                            <TableCell>
-                              <div className="flex gap-1">
-                                {p.status !== "paid" && (
-                                  <Button variant="outline" size="sm" onClick={() => handleOpenPay(p)} title="Encaisser">
-                                    <Receipt className="w-3 h-3" />
-                                  </Button>
-                                )}
-                                {p.amount_paid > 0 && (
-                                  <Button variant="ghost" size="sm" onClick={() => handleViewReceipts(p)} title="Voir reçus">
-                                    <Eye className="w-3 h-3" />
-                                  </Button>
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    )}
+                      <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Aucun paiement trouvé</TableCell></TableRow>
+                    ) : filtered.map(p => {
+                      const cfg = STATUS_CONFIG[p.status];
+                      const Icon = cfg.icon;
+                      return (
+                        <TableRow key={p.id}>
+                          <TableCell className="font-medium">{p.student_name}</TableCell>
+                          <TableCell>{p.label}</TableCell>
+                          <TableCell><Badge variant="outline" className="text-xs">{TYPE_LABELS[p.type]}</Badge></TableCell>
+                          <TableCell className="text-right">{fmt(p.amount)}</TableCell>
+                          <TableCell className="text-right">{fmt(p.amount_paid)}</TableCell>
+                          <TableCell>
+                            <Badge variant={cfg.variant} className="gap-1 text-xs">
+                              <Icon className="w-3 h-3" />{cfg.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-sm">{p.due_date}</TableCell>
+                          <TableCell>
+                            <div className="flex justify-end gap-1">
+                              {p.status !== "paid" && (
+                                <Button variant="ghost" size="sm" onClick={() => handleOpenPay(p)}>
+                                  <CreditCard className="w-4 h-4 mr-1" />Payer
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="sm" onClick={() => handleViewReceipts(p)}>
+                                <Receipt className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -430,228 +427,100 @@ export default function Payments() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <UserX className="w-4 h-4 text-destructive" />
-                  Élèves défaillants — {defaulters.length} élève(s)
+                  <UserX className="w-5 h-5 text-destructive" />
+                  Élèves défaillants
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {defaulters.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">Aucun défaillant 🎉</p>
-                ) : (
-                  <div className="space-y-4">
-                    {defaulters.map(d => (
-                      <div key={d.student_id} className="border border-border rounded-lg p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div>
-                            <p className="font-semibold text-foreground">{d.student_name}</p>
-                            <p className="text-sm text-muted-foreground">{d.class_name}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm text-destructive font-bold">Reste: {fmt(d.total_remaining)}</p>
-                            <p className="text-xs text-muted-foreground">Payé: {fmt(d.total_paid)} / {fmt(d.total_due)}</p>
-                          </div>
-                        </div>
-                        <div className="w-full bg-muted rounded-full h-2 mb-3">
-                          <div
-                            className="bg-destructive h-2 rounded-full transition-all"
-                            style={{ width: `${Math.min(100, (d.total_paid / d.total_due) * 100)}%` }}
-                          />
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="text-xs">Frais</TableHead>
-                              <TableHead className="text-xs text-right">Montant</TableHead>
-                              <TableHead className="text-xs text-right">Payé</TableHead>
-                              <TableHead className="text-xs">Échéance</TableHead>
-                              <TableHead className="text-xs">Action</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {d.overdue_items.map(item => (
-                              <TableRow key={item.id}>
-                                <TableCell className="text-xs">{item.label}</TableCell>
-                                <TableCell className="text-xs text-right">{fmt(item.amount)}</TableCell>
-                                <TableCell className="text-xs text-right">{fmt(item.amount_paid)}</TableCell>
-                                <TableCell className="text-xs">{new Date(item.due_date).toLocaleDateString("fr-FR")}</TableCell>
-                                <TableCell>
-                                  <Button variant="outline" size="sm" className="text-xs h-7" onClick={() => handleOpenPay(item)}>
-                                    Encaisser
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Élève</TableHead>
+                      <TableHead>Classe</TableHead>
+                      <TableHead className="text-right">Total dû</TableHead>
+                      <TableHead className="text-right">Montant payé</TableHead>
+                      <TableHead className="text-right">Reste à payer</TableHead>
+                      <TableHead>Jours de retard</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {defaulters.length === 0 ? (
+                      <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Aucun défaillant</TableCell></TableRow>
+                    ) : defaulters.map(d => (
+                      <TableRow key={d.student_id}>
+                        <TableCell className="font-medium">{d.student_name}</TableCell>
+                        <TableCell><Badge variant="outline">{d.class_name}</Badge></TableCell>
+                        <TableCell className="text-right">{fmt(d.total_due)}</TableCell>
+                        <TableCell className="text-right">{fmt(d.total_paid)}</TableCell>
+                        <TableCell className="text-right font-semibold text-destructive">{fmt(d.total_remaining)}</TableCell>
+                        <TableCell>
+                          <Badge variant="destructive">En retard</Badge>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </div>
-                )}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
           </TabsContent>
 
           {/* ═══ REPORTS TAB ═══ */}
           <TabsContent value="reports" className="space-y-4 mt-4">
-            {stats && (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Card>
-                    <CardContent className="p-5 text-center">
-                      <p className="text-3xl font-bold text-foreground">{stats.paid_count}</p>
-                      <p className="text-sm text-muted-foreground mt-1">Paiements soldés</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-5 text-center">
-                      <p className="text-3xl font-bold text-chart-3">{stats.partial_count}</p>
-                      <p className="text-sm text-muted-foreground mt-1">Paiements partiels</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-5 text-center">
-                      <p className="text-3xl font-bold text-destructive">{stats.overdue_count + stats.pending_count}</p>
-                      <p className="text-sm text-muted-foreground mt-1">En attente / retard</p>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                <Card>
-                  <CardHeader><CardTitle className="text-base">Détail par type de frais</CardTitle></CardHeader>
-                  <CardContent>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Type</TableHead>
-                          <TableHead className="text-right">Total attendu</TableHead>
-                          <TableHead className="text-right">Collecté</TableHead>
-                          <TableHead className="text-right">Taux</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {stats.by_type.map(t => (
-                          <TableRow key={t.type}>
-                            <TableCell className="font-medium">{t.label}</TableCell>
-                            <TableCell className="text-right">{fmt(t.amount)}</TableCell>
-                            <TableCell className="text-right text-chart-2">{fmt(t.collected)}</TableCell>
-                            <TableCell className="text-right font-medium">
-                              {t.amount > 0 ? Math.round((t.collected / t.amount) * 100) : 0}%
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                        <TableRow className="font-bold border-t-2">
-                          <TableCell>Total</TableCell>
-                          <TableCell className="text-right">{fmt(stats.total_expected)}</TableCell>
-                          <TableCell className="text-right text-chart-2">{fmt(stats.total_collected)}</TableCell>
-                          <TableCell className="text-right">{stats.collection_rate}%</TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader><CardTitle className="text-base">Évolution mensuelle du recouvrement</CardTitle></CardHeader>
-                  <CardContent>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <BarChart data={stats.monthly}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                        <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickFormatter={v => fmt(v).replace(" FCFA", "")} />
-                        <Tooltip formatter={(v: number) => fmt(v)} />
-                        <Bar dataKey="expected" fill="hsl(var(--muted))" name="Attendu" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="collected" fill="hsl(var(--primary))" name="Collecté" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </CardContent>
-                </Card>
-              </>
-            )}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Rapports financiers</CardTitle>
+              </CardHeader>
+              <CardContent className="text-muted-foreground">
+                Les rapports détaillés seront disponibles prochainement.
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
 
-        {/* ═══ Record payment dialog ═══ */}
+        {/* Pay dialog */}
         <Dialog open={payOpen} onOpenChange={setPayOpen}>
           <DialogContent>
             <DialogHeader><DialogTitle>Enregistrer un paiement</DialogTitle></DialogHeader>
             {selectedPayment && (
-              <div className="space-y-4 mt-2">
-                <div className="bg-muted/50 rounded-lg p-3 space-y-1 text-sm">
-                  <p><span className="text-muted-foreground">Élève:</span> <span className="font-medium">{selectedPayment.student_name}</span></p>
-                  <p><span className="text-muted-foreground">Frais:</span> {selectedPayment.label}</p>
-                  <p><span className="text-muted-foreground">Montant dû:</span> {fmt(selectedPayment.amount)}</p>
-                  <p><span className="text-muted-foreground">Déjà payé:</span> {fmt(selectedPayment.amount_paid)}</p>
-                  <p className="font-medium"><span className="text-muted-foreground">Reste:</span> <span className="text-destructive">{fmt(selectedPayment.amount - selectedPayment.amount_paid)}</span></p>
+              <div className="space-y-4 mt-4">
+                <div className="p-3 rounded-lg bg-secondary/50">
+                  <p className="text-sm"><strong>{selectedPayment.student_name}</strong> — {selectedPayment.label}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Reste à payer: <strong>{fmt(selectedPayment.amount - selectedPayment.amount_paid)}</strong>
+                  </p>
                 </div>
                 <div>
-                  <Label>Montant reçu (FCFA)</Label>
+                  <Label>Montant du paiement (FCFA)</Label>
                   <Input type="number" min={0} max={selectedPayment.amount - selectedPayment.amount_paid} value={payAmount} onChange={e => setPayAmount(e.target.value)} />
                 </div>
-                <p className="text-xs text-muted-foreground">Un reçu PDF sera généré et téléchargé automatiquement.</p>
-                <Button onClick={() => recordPayment.mutate()} className="w-full" disabled={recordPayment.isPending || !payAmount || parseFloat(payAmount) <= 0}>
-                  <Receipt className="w-4 h-4 mr-2" />
-                  Enregistrer et générer le reçu
+                <Button onClick={() => recordPayment.mutate()} className="w-full" disabled={recordPayment.isPending || !payAmount}>
+                  <CreditCard className="w-4 h-4 mr-2" />Enregistrer le paiement
                 </Button>
               </div>
             )}
           </DialogContent>
         </Dialog>
 
-        {/* ═══ Receipt preview dialog ═══ */}
-        <ReceiptViewerDialog
-          open={receiptPreviewOpen}
-          onOpenChange={setReceiptPreviewOpen}
-          payment={selectedPayment}
-        />
-      </div>
-    </DashboardLayout>
-  );
-}
-
-function ReceiptViewerDialog({ open, onOpenChange, payment }: { open: boolean; onOpenChange: (v: boolean) => void; payment: Payment | null }) {
-  const { data: receipts = [] } = useQuery({
-    queryKey: ["receipts", payment?.id],
-    queryFn: () => paymentsApi.getReceipts(payment!.id),
-    enabled: !!payment && open,
-  });
-
-  if (!payment) return null;
-
-  const handleDownload = (receipt: PaymentReceipt) => {
-    downloadReceipt({ receipt, payment, schoolName: "Lycée Excellence", schoolAddress: "Dakar, Sénégal" });
-  };
-
-  const handlePreview = (receipt: PaymentReceipt) => {
-    openReceiptPreview({ receipt, payment, schoolName: "Lycée Excellence", schoolAddress: "Dakar, Sénégal" });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Reçus — {payment.student_name}</DialogTitle></DialogHeader>
-        <div className="space-y-3 mt-2">
-          {receipts.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">Aucun reçu disponible</p>
-          ) : (
-            receipts.map(r => (
-              <div key={r.id} className="flex items-center justify-between p-3 border border-border rounded-lg">
-                <div>
-                  <p className="text-sm font-medium">{r.receipt_number}</p>
-                  <p className="text-xs text-muted-foreground">{new Date(r.generated_at).toLocaleDateString("fr-FR")} — {fmt(r.amount)}</p>
-                </div>
-                <div className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => handlePreview(r)} title="Aperçu">
-                    <Eye className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => handleDownload(r)} title="Télécharger">
-                    <Download className="w-3.5 h-3.5" />
+        {/* Receipt preview dialog */}
+        <Dialog open={receiptPreviewOpen} onOpenChange={setReceiptPreviewOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Reçus de paiement</DialogTitle></DialogHeader>
+            {selectedPayment && (
+              <div className="space-y-3 mt-4">
+                <div className="p-3 rounded-lg bg-secondary/50 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium">Reçu #{selectedPayment.id}</p>
+                    <p className="text-xs text-muted-foreground">{selectedPayment.created_at} — {fmt(selectedPayment.amount_paid)}</p>
+                  </div>
+                  <Button variant="ghost" size="sm">
+                    <Download className="w-4 h-4" />
                   </Button>
                 </div>
               </div>
-            ))
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </DashboardLayout>
   );
 }

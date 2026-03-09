@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { Trophy } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DashboardLayout from "@/components/DashboardLayout";
-import { students, classes, subjects, evaluations } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/academicEngine";
 
 export default function Rankings() {
+  const { students, classes, subjects, evaluations } = useTenantData();
   const [classFilter, setClassFilter] = useState("all");
   const [termFilter, setTermFilter] = useState("all");
 
@@ -24,7 +25,7 @@ export default function Rankings() {
 
   const filteredStudents = useMemo(() =>
     classFilter === "all" ? students : students.filter(s => s.class === classFilter),
-    [classFilter]
+    [classFilter, students]
   );
 
   const studentAverages = useMemo(() =>
@@ -37,7 +38,7 @@ export default function Rankings() {
         moyenne: computeGeneralAverage(subjectAvgs),
       };
     }),
-    [filteredStudents, term, subjectsWithCoef]
+    [filteredStudents, term, subjectsWithCoef, evaluations]
   );
 
   const rankings = computeRankings(studentAverages);

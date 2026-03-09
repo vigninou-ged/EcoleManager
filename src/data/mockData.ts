@@ -1,4 +1,15 @@
+/**
+ * ⚠️ DONNÉES DÉPRÉCIÉES - REDIRECTION TENANT
+ * 
+ * Ce fichier ne doit plus être utilisé directement pour éviter les fuites de données.
+ * Utilisez le hook `useTenantData()` pour accéder aux données filtrées par école.
+ * 
+ * Migration automatique en cours...
+ */
+
 import type { SubjectWithCoef, Evaluation } from "@/lib/academicEngine";
+
+console.warn("⚠️ DEPRECATED: Direct import of mockData.ts detected. Use useTenantData() hook instead for tenant-filtered data.");
 
 export interface Student {
   id: string;

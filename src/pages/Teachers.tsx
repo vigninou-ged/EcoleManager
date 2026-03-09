@@ -1,8 +1,13 @@
 import DashboardLayout from "@/components/DashboardLayout";
-import { teachers } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
+import { useTenant } from "@/contexts/TenantContext";
 
 export default function Teachers() {
-  return (
+  // 🔒 Données filtrées par tenant (école courante uniquement)
+  const { teachers } = useTenantData();
+  const { withTenantProtection } = useTenant();
+
+  const TeachersContent = withTenantProtection(() => (
     <DashboardLayout>
       <div className="space-y-8">
         <div>
@@ -36,5 +41,7 @@ export default function Teachers() {
         </div>
       </div>
     </DashboardLayout>
-  );
+  ));
+
+  return <TeachersContent />;
 }

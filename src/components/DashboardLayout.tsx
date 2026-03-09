@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, BookOpen, GraduationCap, Bell,
   FileText, Menu, X, LogOut, ChevronRight, BarChart3, Calendar,
-  Megaphone, Library, BookMarked, ClipboardList, PenTool, Trophy, Scale,
+  Megaphone, BookMarked, ClipboardList, PenTool, Trophy, Scale,
   CalendarDays, Layers, Clock, CreditCard, Building2, Briefcase, MessageSquare,
-  Eye, ShieldCheck, FolderOpen, IdCard, Settings
+  Eye, ShieldCheck, FolderOpen, IdCard, Settings, HelpCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -45,15 +45,16 @@ const navItems: NavItem[] = [
   { label: "Délibération", href: "/deliberation", icon: Scale, roles: ["directeur", "censeur"] },
   { label: "Absences", href: "/attendance", icon: Calendar, roles: ["enseignant", "censeur"] },
   { label: "Annonces", href: "/announcements", icon: Megaphone, roles: ["directeur", "secretaire", "enseignant", "parent"] },
-  { label: "Bibliothèque", href: "/library", icon: Library, roles: ["enseignant", "eleve", "censeur"] },
+  
   { label: "Emploi du temps", href: "/schedule", icon: Clock, roles: ["censeur", "enseignant", "eleve"] },
-  { label: "Messagerie", href: "/messaging", icon: MessageSquare, roles: ["directeur", "censeur", "secretaire", "enseignant", "parent", "eleve"] },
+  { label: "Messagerie", href: "/messaging", icon: MessageSquare, roles: ["directeur", "censeur", "secretaire", "enseignant", "parent"] },
   { label: "Années scolaires", href: "/academic-years", icon: CalendarDays, roles: ["directeur"] },
   { label: "Niveaux & Classes", href: "/levels-classes", icon: Layers, roles: ["directeur", "secretaire"] },
   { label: "Paramètres école", href: "/school-settings", icon: Settings, roles: ["directeur"] },
   { label: "Statistiques", href: "/statistics", icon: BarChart3, roles: ["directeur", "superadmin"] },
   { label: "Paiements", href: "/payments", icon: CreditCard, roles: ["comptable", "directeur", "superadmin"] },
   { label: "Notifications", href: "/notifications", icon: Bell, roles: ["directeur", "censeur", "secretaire", "comptable", "enseignant", "parent", "eleve", "superadmin"] },
+  { label: "Feedback FAQ", href: "/feedback-admin", icon: MessageSquare, roles: ["directeur", "superadmin"] },
 ];
 
 interface DashboardLayoutProps {
@@ -177,6 +178,12 @@ export default function DashboardLayout({ children, role: propRole }: DashboardL
           <SchoolSelector compact />
           <div className="flex-1" />
           <div className="flex items-center gap-3">
+            <Link to="/help">
+              <Button variant="ghost" size="sm">
+                <HelpCircle className="w-4 h-4 mr-2" />
+                Aide
+              </Button>
+            </Link>
             <ThemeToggle />
             <span className="text-xs text-muted-foreground hidden sm:inline">{user?.name}</span>
             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
