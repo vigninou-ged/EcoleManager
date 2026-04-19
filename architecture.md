@@ -8,25 +8,25 @@
 
 ### Stack technique
 
-| Couche         | Technologie                                        |
-|----------------|-----------------------------------------------------|
-| **Frontend**   | React 18 + TypeScript + Vite 5                      |
-| **UI**         | Tailwind CSS 3 + shadcn/ui (Radix primitives)       |
-| **Routing**    | React Router DOM v6                                  |
-| **State/Data** | TanStack React Query + état local (`useState`)       |
-| **Graphiques** | Recharts                                             |
-| **Animations** | Framer Motion                                        |
-| **PDF**        | jsPDF + jspdf-autotable (frontend), ReportLab (backend) |
-| **Toasts**     | Sonner                                               |
-| **Formulaires**| React Hook Form + Zod                                |
-| **Backend**    | Django 5 + Django REST Framework                     |
-| **Auth**       | JWT (SimpleJWT)                                      |
-| **Realtime**   | Django Channels + WebSocket (ASGI/Daphne)            |
-| **DB**         | PostgreSQL 16 (partitionné par tenant)               |
-| **Cache**      | Redis 7 (sessions, cache, Channels layer)            |
-| **Files**      | S3 / MinIO (épreuves, corrections, documents)        |
-| **Queue**      | Celery 5 + Redis (notifications, emails, PDF)        |
-| **Infra**      | Docker Compose (Daphne ASGI + PostgreSQL + Redis + Celery) |
+| Couche | Technologie |
+|--------|-------------|
+| **Frontend** | React 18 + TypeScript + Vite 5 |
+| **UI** | Tailwind CSS 3 + shadcn/ui (Radix primitives) |
+| **Routing** | React Router DOM v6 |
+| **State/Data** | TanStack React Query v5 + état local (`useState`) |
+| **Graphiques** | Recharts |
+| **Animations** | Framer Motion |
+| **PDF** | jsPDF + jspdf-autotable (frontend), ReportLab (backend) |
+| **Toasts** | Sonner |
+| **Formulaires** | React Hook Form + Zod |
+| **Backend** | Django 5 + Django REST Framework |
+| **Auth** | JWT (SimpleJWT) — access/refresh/blacklist |
+| **Realtime** | Django Channels + WebSocket (ASGI/Daphne) |
+| **DB** | PostgreSQL 16 (multi-tenant par `school_id`) |
+| **Cache** | Redis 7 (sessions, cache, Channels layer, Celery broker) |
+| **Files** | S3 / MinIO (épreuves, corrections, documents) |
+| **Queue** | Celery 5 + Redis (notifications, emails, PDF) |
+| **Infra** | Docker Compose (Daphne ASGI + PostgreSQL + Redis + Celery) |
 
 ---
 
@@ -47,7 +47,8 @@
 │  │ Auth JWT │  │ Tenant       │  │ 19 ViewSets CRUD       │  │
 │  │ (login,  │  │ Middleware   │  │ + Auth views           │  │
 │  │  refresh,│  │ (X-School-ID)│  │ + Stats endpoints      │  │
-│  │  me)     │  │              │  │ + Messaging ViewSet    │  │
+│  │  logout  │  │              │  │ + Payment extras       │  │
+│  │  blackl.)│  │              │  │ + Messaging ViewSet    │  │
 │  └────┬─────┘  └──────┬───────┘  └───────────┬────────────┘  │
 │       │               │                      │               │
 │  ┌────▼───────────────▼──────────────────────▼────────────┐  │
@@ -116,10 +117,9 @@ Platform (SaaS)
         ├── Deliberation
         ├── Payment → PaymentReceipt
         ├── Announcement
-        ├── LibraryResource
         ├── Notification
         ├── Conversation → ConversationParticipant[], Message[]
-        └── UserRole (admin, teacher, parent, student, accountant, director, superadmin)
+        └── UserRole (admin, teacher, parent, student, accountant, director, censeur, secretaire, superadmin)
 ```
 
 ---
@@ -131,9 +131,12 @@ Platform (SaaS)
 ```
 src/
 ├── api/
-│   ├── client.ts                # ApiClient (JWT + X-School-ID + refresh)
+│   ├── client.ts                # ApiClient (JWT + X-School-ID + refresh + blacklist)
 │   ├── types.ts                 # Interfaces TypeScript
-│   ├── authApi.ts               # Auth (login, logout, refresh, register)
+│   ├── types/
+│   │   ├── academic.ts          # Types académiques
+│   │   └── messaging.ts         # Types messagerie
+│   ├── authApi.ts               # Auth (login, logout avec blacklist, refresh, register)
 │   ├── studentsApi.ts           # CRUD étudiants
 │   ├── gradesApi.ts             # CRUD notes
 │   ├── subjectsApi.ts           # CRUD matières
@@ -144,73 +147,99 @@ src/
 │   ├── deliberationsApi.ts      # Délibérations & bulletins
 │   ├── academicYearsApi.ts      # Années scolaires
 │   ├── levelsApi.ts             # Niveaux & classes
-│   ├── schedulesApi.ts          # Emplois du temps (CRUD + drag & drop)
-│   ├── messagingApi.ts          # Messagerie interne (conversations, messages, contacts)
-│   ├── types/messaging.ts       # Types messagerie (Message, Conversation, Participant)
+│   ├── schedulesApi.ts          # Emplois du temps (jours FR : lundi→samedi)
+│   ├── messagingApi.ts          # Messagerie (participant_ids: string[])
 │   ├── announcementsApi.ts      # Annonces
-│   ├── libraryApi.ts            # Bibliothèque
-│   ├── globalNotificationsApi.ts # Notifications
-│   ├── paymentsApi.ts           # Paiements scolaires
+│   ├── globalNotificationsApi.ts # Notifications (filtrage par user_id)
+│   ├── notificationsApi.ts      # Notifications utilisateur
+│   ├── paymentsApi.ts           # Paiements (+ defaulters, student-summary, stats enrichies)
 │   └── index.ts                 # Barrel export
 ├── components/
 │   ├── ui/                      # shadcn/ui (40+ composants)
-│   ├── DashboardLayout.tsx      # Layout sidebar + navigation par rôle (7 rôles)
+│   ├── DashboardLayout.tsx      # Layout sidebar + navigation par rôle (9 rôles)
 │   ├── ProtectedRoute.tsx       # Guard de route avec vérification rôle
+│   ├── ErrorBoundary.tsx        # Boundary global pour erreurs React
 │   ├── SchoolSelector.tsx       # Sélecteur d'école (multi-tenant)
 │   ├── StatCard.tsx             # Carte statistique réutilisable
+│   ├── ThemeToggle.tsx          # Toggle thème clair/sombre
 │   ├── NavLink.tsx              # Wrapper NavLink
+│   ├── censeur/                 # Composants censeur
 │   ├── schedule/
 │   │   ├── TimetableGrid.tsx    # Grille emploi du temps (drag & drop + conflits)
-│   │   └── ScheduleCreateDialog.tsx # Dialogue création créneau
-│   └── messaging/
-│       ├── ConversationList.tsx  # Liste conversations avec badges non-lus
-│       ├── MessageThread.tsx     # Fil de messages avec auto-scroll
-│       └── NewConversationDialog.tsx # Nouvelle conversation multi-destinataires
+│   │   └── ScheduleCreateDialog.tsx
+│   ├── messaging/
+│   │   ├── ConversationList.tsx  # Liste conversations avec badges non-lus
+│   │   ├── MessageThread.tsx     # Fil de messages avec auto-scroll
+│   │   └── NewConversationDialog.tsx
+│   ├── payments/
+│   │   └── ParentPayments.tsx   # Vue paiements parent
+│   ├── student-cards/           # Cartes scolaires + QR code
+│   ├── student-profile/         # Composants profil élève détaillé
+│   └── teacher/                 # Composants enseignant
 ├── contexts/
-│   ├── AuthContext.tsx           # Provider auth (JWT, user, rôles)
-│   └── SchoolContext.tsx         # Provider école (tenant, sélecteur)
+│   ├── AuthContext.tsx           # Provider auth (JWT, user, rôles, logout blacklist)
+│   ├── SchoolContext.tsx         # Provider école (tenant, sélecteur)
+│   └── TenantContext.tsx         # Provider tenant
 ├── pages/
 │   ├── Landing.tsx              # Page d'accueil publique
-│   ├── Login.tsx                # Connexion (7 accès rapide démo)
+│   ├── Login.tsx                # Connexion (9 accès rapide démo)
+│   ├── ForgotPassword.tsx       # Mot de passe oublié
+│   ├── ResetPassword.tsx        # Réinitialisation
+│   ├── RegisterSchool.tsx       # Inscription école
 │   ├── AdminDashboard.tsx       # Dashboard admin
 │   ├── TeacherDashboard.tsx     # Dashboard enseignant
-│   ├── ParentDashboard.tsx      # Dashboard parent (multi-enfants + graphiques)
-│   ├── AccountantDashboard.tsx  # Dashboard comptable (KPI financiers)
-│   ├── DirectorDashboard.tsx    # Dashboard directeur (pilotage + alertes)
-│   ├── SuperAdminDashboard.tsx  # Dashboard super-admin (vue multi-école)
-│   ├── ImportExport.tsx         # Import/Export CSV (élèves, notes, paiements)
+│   ├── ParentDashboard.tsx      # Dashboard parent
+│   ├── AccountantDashboard.tsx  # Dashboard comptable
+│   ├── DirectorDashboard.tsx    # Dashboard directeur
+│   ├── SuperAdminDashboard.tsx  # Dashboard super-admin
+│   ├── CenseurDashboard.tsx     # Dashboard censeur
+│   ├── SecretaireDashboard.tsx  # Dashboard secrétaire
+│   ├── Students.tsx             # Gestion élèves
 │   ├── StudentProfile.tsx       # Profil élève détaillé
-│   ├── Students.tsx             # Gestion élèves (CRUD)
+│   ├── StudentCards.tsx         # Cartes scolaires
 │   ├── Teachers.tsx             # Gestion enseignants
 │   ├── Classes.tsx              # Gestion classes
 │   ├── Subjects.tsx             # Gestion matières
 │   ├── Grades.tsx               # Gestion notes
 │   ├── Attendance.tsx           # Gestion absences
-│   ├── EvaluationsPage.tsx      # Interrogations & devoirs + upload docs
-│   ├── Deliberation.tsx         # Conseil de classe & validation
-│   ├── Rankings.tsx             # Classements par classe/niveau
-│   ├── ReportCard.tsx           # Bulletin scolaire + export PDF
-│   ├── AcademicYears.tsx        # Gestion années scolaires
-│   ├── LevelsClasses.tsx        # Hiérarchie niveaux → classes
-│   ├── Schedule.tsx             # Emploi du temps avancé (drag & drop, conflits, impression)
-│   ├── Messaging.tsx            # Messagerie interne (split-panel, conversations, envoi)
-│   ├── Announcements.tsx        # Annonces (catégorisées + ciblage rôle)
-│   ├── Library.tsx              # Bibliothèque de ressources
-│   ├── Statistics.tsx           # Statistiques avancées (8 graphiques)
+│   ├── EvaluationsPage.tsx      # Interrogations & devoirs
+│   ├── Deliberation.tsx         # Conseil de classe
+│   ├── Rankings.tsx             # Classements
+│   ├── ReportCard.tsx           # Bulletin PDF
+│   ├── AcademicYears.tsx        # Années scolaires
+│   ├── LevelsClasses.tsx        # Niveaux → classes
+│   ├── Schedule.tsx             # Emploi du temps avancé
+│   ├── Messaging.tsx            # Messagerie interne
+│   ├── Announcements.tsx        # Annonces
+│   ├── Statistics.tsx           # Statistiques avancées
 │   ├── NotificationCenter.tsx   # Centre de notifications
-│   ├── Payments.tsx             # Gestion paiements (KPI + CRUD)
+│   ├── Payments.tsx             # Gestion paiements
+│   ├── ImportExport.tsx         # Import/Export CSV
+│   ├── SchoolSettings.tsx       # Paramètres école
+│   ├── AuditLog.tsx             # Journal d'audit
+│   ├── FeedbackAdmin.tsx        # Admin feedback
+│   ├── Help.tsx                 # Aide / FAQ
 │   └── NotFound.tsx             # Page 404
 ├── hooks/
 │   ├── useApi.ts                # Hooks React Query pour toutes les API
-│   ├── useAcademicApi.ts        # Hooks académiques (schedules inclus)
-│   ├── useMessaging.ts          # Hooks messagerie (conversations, messages, contacts)
-│   └── useRealtimeMessaging.ts  # Hook WebSocket (auto-reconnect, notifications browser, cache invalidation)
+│   ├── useAcademicApi.ts        # Hooks académiques
+│   ├── useMessaging.ts          # Hooks messagerie
+│   ├── useRealtimeMessaging.ts  # Hook WebSocket
+│   └── useTenantData.ts         # Hook tenant
 ├── lib/
 │   ├── utils.ts                 # cn() (clsx + tailwind-merge)
-│   └── academicEngine.ts        # Moteur de calcul (moyennes, classements)
+│   ├── jwt.ts                   # Utilitaires JWT (decode, expiry, validation)
+│   ├── academicEngine.ts        # Moteur de calcul (moyennes, classements)
+│   ├── auditLogger.ts           # Logger d'audit
+│   ├── assignmentHistory.ts     # Historique affectations
+│   ├── feedbackStorage.ts       # Stockage feedback
+│   └── receiptPdf.ts            # Génération reçu PDF
 ├── data/
 │   ├── mockData.ts              # Données fictives (fallback dev)
-│   └── academicMockData.ts      # Mock académiques avancées
+│   ├── academicMockData.ts      # Mock académiques
+│   ├── studentCardsData.ts      # Mock cartes scolaires
+│   ├── faqData.ts               # FAQ
+│   └── tenantFixtures.ts        # Fixtures tenant
 ├── App.tsx                      # Routes principales (30+ routes)
 ├── index.css                    # Design tokens CSS (HSL)
 └── main.tsx                     # Point d'entrée
@@ -223,7 +252,7 @@ backends/
 ├── manage.py
 ├── Dockerfile                   # Image Python 3.12 slim
 ├── docker-compose.yml           # 5 services (Daphne ASGI, DB, Redis, Celery, Beat)
-├── requirements.txt             # 14 dépendances (+ channels, channels-redis, daphne)
+├── requirements.txt             # Dépendances Python
 ├── config/
 │   ├── __init__.py              # Import celery_app
 │   ├── settings.py              # DRF, JWT, CORS, DB, Celery, Redis, CHANNEL_LAYERS
@@ -232,17 +261,19 @@ backends/
 │   ├── wsgi.py
 │   └── asgi.py                  # ProtocolTypeRouter (HTTP + WebSocket)
 └── apps/core/
-    ├── models.py                # 21 modèles (TenantModel base class + messagerie)
-    ├── serializers.py           # 26 sérialiseurs DRF (+ messagerie + contacts)
-    ├── views.py                 # 19 ViewSets + 4 auth views + stats + WS broadcast
+    ├── models.py                # 21 modèles (TenantModel + messagerie)
+    ├── serializers.py           # Sérialiseurs DRF (+ messagerie + contacts)
+    ├── views.py                 # ViewSets + auth + stats + paiements extras + messagerie
     ├── urls.py                  # Router DRF + endpoints auth/stats/messaging
+    ├── permissions.py           # Permissions par rôle (IsDirecteur, IsCenseur, etc.)
+    ├── services.py              # Services métier (moyennes, délibérations, classements)
     ├── middleware.py             # TenantMiddleware + JWTAuthMiddleware (WebSocket)
-    ├── consumers.py             # MessagingConsumer (WebSocket: new_message, mark_read, ping/pong)
-    ├── routing.py               # WebSocket URL patterns (ws/messaging/)
+    ├── consumers.py             # MessagingConsumer (WebSocket)
+    ├── routing.py               # WebSocket URL patterns
     ├── signals.py               # Auto-trigger Celery sur create
     ├── tasks.py                 # 5 tâches Celery
     ├── admin.py                 # Interface admin Django
-    ├── apps.py                  # AppConfig + signal ready()
+    ├── apps.py                  # AppConfig
     └── migrations/
 ```
 
@@ -254,7 +285,7 @@ backends/
 |---|--------|-------|-------------|
 | 1 | Années scolaires | `/academic-years` | Création, activation, archivage, système trim/sem |
 | 2 | Niveaux & Classes | `/levels-classes` | Hiérarchie Niveau → Classe → Élèves |
-| 3 | Emplois du temps | `/schedule` | Grille hebdomadaire, filtres classe/enseignant |
+| 3 | Emplois du temps | `/schedule` | Grille hebdomadaire lundi→samedi, filtres, drag & drop, conflits |
 | 4 | Évaluations | `/interrogations`, `/homeworks` | Notes + upload épreuves/corrections |
 | 5 | Délibérations | `/deliberation` | Moyennes pondérées, statut ADMIS/AJOURNÉ/REFUSÉ |
 | 6 | Classements | `/rankings` | Par classe/niveau/trimestre |
@@ -262,34 +293,36 @@ backends/
 | 8 | Gestion CRUD | `/students`, `/teachers`, `/subjects`, `/classes` | CRUD complet + recherche |
 | 9 | Absences | `/attendance` | Enregistrement + notification parent auto |
 | 10 | Annonces | `/announcements` | 5 catégories + ciblage par rôle |
-| 11 | Bibliothèque | `/library` | Ressources pédagogiques par matière |
-| 12 | Statistiques | `/statistics` | 8 graphiques Recharts (performance, absentéisme) |
-| 13 | Notifications | `/notifications` | Centre in-app, filtres type/lu, polling 30s |
-| 14 | Emploi du temps avancé | `/schedule` | **Lot 6** — Drag & drop HTML5, détection conflits, couleurs matières, impression |
-| 15 | Messagerie interne | `/messaging` | **Lot 6** — Conversations multi-participants, rôles, badges non-lus, polling 10s |
-| 16 | Paiements | `/payments` | Frais scolaires, paiements partiels, reçus, KPI |
-| 17 | Import/Export CSV | `/import-export` | Élèves, notes, paiements avec validation |
+| 11 | Statistiques | `/statistics` | 8 graphiques Recharts |
+| 12 | Notifications | `/notifications` | Centre in-app, filtrage par user_id, polling 30s |
+| 13 | Messagerie interne | `/messaging` | Multi-participants, WebSocket, badges non-lus |
+| 14 | Paiements | `/payments` | KPI, reçus, impayés, defaulters, student-summary, stats enrichies |
+| 15 | Import/Export CSV | `/import-export` | Élèves, notes, paiements avec validation |
+| 16 | Gestion multi-école | `/super-admin` | Vue agrégée, comparaisons, KPI globaux |
+| 17 | Cartes scolaires | `/student-cards` | QR code, photo, export PDF |
 
 ---
 
-## 6️⃣ Authentification & Rôles (7 rôles)
+## 6️⃣ Authentification & Rôles (9 rôles)
 
 ### Rôles implémentés
 
 | Rôle | Route par défaut | Accès principaux |
 |------|------------------|------------------|
-| `superadmin` | `/super-admin` | Vue multi-école, import/export, paiements, stats, enseignants |
+| `superadmin` | `/super-admin` | Vue multi-école, import/export, stats globales |
 | `admin` | `/dashboard` | Gestion complète d'un établissement |
-| `director` | `/director` | Pilotage, alertes, stats, délibérations, classements |
+| `director` | `/director` | Pilotage, alertes, stats, délibérations |
+| `censeur` | `/censeur` | Gestion pédagogique, affectations enseignants |
+| `secretaire` | `/secretaire` | Gestion administrative, inscriptions |
 | `teacher` | `/teacher` | Notes, absences, évaluations, emploi du temps |
-| `accountant` | `/accountant` | Dashboard financier, paiements, notifications |
+| `accountant` | `/accountant` | Dashboard financier, paiements, reçus |
 | `parent` | `/parent` | Suivi multi-enfants, graphiques, annonces |
 | `student` | `/student/me` | Profil, notes, emploi du temps, classement |
 
 ### Sécurité
 
 - **Table séparée** : `UserRole(user, school, role)` — un utilisateur peut avoir des rôles différents dans différentes écoles
-- **JWT** : Access (30min) + Refresh (7j) avec rotation et blacklist
+- **JWT** : Access (30min) + Refresh (7j) avec rotation et blacklist sur logout
 - **ProtectedRoute** : Vérification rôle côté frontend + redirect automatique
 - **TenantMiddleware** : Isolation données par école côté backend
 - **CORS** : Origins configurables par variable d'environnement
@@ -328,16 +361,15 @@ backends/
 | `evaluations` | id, school_id, student_id, subject_id, grade, type, term, date |
 | `evaluation_documents` | id, evaluation_id, file_url, doc_type, uploaded_by |
 | `absences` | id, school_id, student_id, date, reason |
-| `schedules` | id, school_id, class_id, subject_id, teacher_id, day, start, end, room |
+| `schedules` | id, school_id, class_id, subject_id, teacher_id, day (FR), start, end, room |
 | `deliberations` | id, school_id, class_id, term, validated, validated_at |
 | `announcements` | id, school_id, title, content, author_id, target_roles[], category |
-| `library_resources` | id, school_id, title, file_url, subject_id, uploaded_by |
 | `notifications` | id, school_id, user_id, title, message, type, read, link |
 | `payments` | id, school_id, student_id, type, label, amount, amount_paid, status, due_date |
 | `payment_receipts` | id, payment_id, receipt_number, amount |
-| **`conversations`** | id, school_id, subject, created_at, updated_at *(Lot 6)* |
-| **`conversation_participants`** | id, conversation_id, user_id, user_name, user_role *(Lot 6)* |
-| **`messages`** | id, conversation_id, sender_id, sender_name, sender_role, content, read, created_at *(Lot 6)* |
+| `conversations` | id, school_id, subject, created_at, updated_at |
+| `conversation_participants` | id, conversation_id, user_id, user_name, user_role |
+| `messages` | id, conversation_id, sender_id, sender_name, sender_role, content, read, created_at |
 
 ### Index critiques
 
@@ -358,15 +390,11 @@ CREATE INDEX idx_conv_participants ON conversation_participants(conversation_id,
 
 | Tâche | Déclencheur | Description |
 |-------|-------------|-------------|
-| `send_grade_notification` | Signal `post_save` sur `Evaluation` | Notifie parent + élève (in-app + email) |
-| `send_absence_notification` | Signal `post_save` sur `Absence` | Notifie le parent (in-app + email) |
-| `send_announcement_notifications` | Signal `post_save` sur `Announcement` | Notifie les utilisateurs ciblés par rôle |
-| `check_overdue_payments` | Celery Beat (quotidien) | Détecte impayés, met à jour statut, notifie parents |
-| `generate_bulletin_pdf` | Appel explicite | Génère bulletin PDF (ReportLab), calcule moyennes et classement |
-
-### Signaux Django
-
-Les tâches `send_grade_notification`, `send_absence_notification` et `send_announcement_notifications` sont déclenchées automatiquement via `signals.py` → `post_save`.
+| `send_grade_notification` | Signal `post_save` sur `Evaluation` | Notifie parent + élève |
+| `send_absence_notification` | Signal `post_save` sur `Absence` | Notifie le parent |
+| `send_announcement_notifications` | Signal `post_save` sur `Announcement` | Notifie par rôle |
+| `check_overdue_payments` | Celery Beat (quotidien) | Détecte impayés, notifie parents |
+| `generate_bulletin_pdf` | Appel explicite | Bulletin PDF (ReportLab) |
 
 ---
 
@@ -382,7 +410,7 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 | GET | `/api/auth/me/` | Utilisateur courant + rôle |
 | POST | `/api/auth/register/` | Inscription |
 
-### CRUD (filtrés par `school_id` automatiquement)
+### CRUD (filtrés par `school_id` via `X-School-ID`)
 
 | Ressource | Endpoint | Filtres |
 |-----------|----------|---------|
@@ -398,24 +426,23 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 | Évaluations | `/api/evaluations/` | student, subject, term, type |
 | Documents | `/api/evaluation-docs/` | evaluation |
 | Absences | `/api/absences/` | student, date |
-| Emplois du temps | `/api/schedules/` | class_obj, teacher, day |
+| Emplois du temps | `/api/schedules/` | class_obj, teacher, day (FR) |
 | Délibérations | `/api/deliberations/` | class_obj, term |
 | Annonces | `/api/announcements/` | — |
-| Bibliothèque | `/api/library/` | subject |
-| Notifications | `/api/notifications/` | read, type |
+| Notifications | `/api/notifications/` | read, type (filtré par user_id) |
 | Paiements | `/api/payments/` | student, status, type |
 | Reçus | `/api/payment-receipts/` | payment |
 
-### Messagerie interne (Lot 6)
+### Messagerie interne
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
-| GET | `/api/messaging/conversations/` | Liste conversations de l'utilisateur |
-| POST | `/api/messaging/conversations/` | Créer conversation (participant_ids, subject, initial_message) |
-| GET | `/api/messaging/conversations/{id}/messages/` | Messages d'une conversation |
-| POST | `/api/messaging/conversations/{id}/messages/` | Envoyer un message |
-| POST | `/api/messaging/conversations/{id}/read/` | Marquer conversation comme lue |
-| GET | `/api/messaging/contacts/` | Contacts disponibles (tous rôles) |
+| GET | `/api/messaging/conversations/` | Conversations de l'utilisateur |
+| POST | `/api/messaging/conversations/` | Créer (participant_ids: string[], subject, initial_message) |
+| GET | `/api/messaging/conversations/{id}/messages/` | Messages |
+| POST | `/api/messaging/conversations/{id}/messages/` | Envoyer |
+| POST | `/api/messaging/conversations/{id}/read/` | Marquer comme lu |
+| GET | `/api/messaging/contacts/` | Contacts disponibles |
 
 ### Endpoints spéciaux
 
@@ -423,12 +450,30 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 |---------|----------|-------------|
 | GET | `/api/students/{id}/average/` | Moyenne élève (filtre: term) |
 | GET | `/api/statistics/dashboard/` | Stats globales école |
+| GET | `/api/statistics/performance/` | Performance par classe/matière |
+| GET | `/api/statistics/attendance/` | Taux d'absentéisme |
 | POST | `/api/notifications/mark_all_read/` | Marquer tout comme lu |
-| POST | `/api/payments/{id}/record_payment/` | Enregistrer paiement partiel/total |
+| POST | `/api/payments/{id}/record_payment/` | Enregistrer paiement |
+| GET | `/api/payments/defaulters/` | Liste des élèves avec impayés |
+| GET | `/api/payments/student_summary/{id}/` | Résumé paiements d'un élève |
+| GET | `/api/payments/stats/` | Stats enrichies (collection_rate, by_type, by_class, monthly) |
 
 ---
 
-## 🔟 Infrastructure Docker
+## 🔟 Contrats d'interface Frontend/Backend
+
+| Élément | Contrat aligné |
+|---------|----------------|
+| **Jours emploi du temps** | Français : `lundi`, `mardi`, `mercredi`, `jeudi`, `vendredi`, `samedi` |
+| **Notifications** | Filtrées par `user` (pas `parent_id`) |
+| **Messagerie participant_ids** | String (UUID ou ID converti en string) |
+| **Paiements stats** | Inclut `collection_rate`, `paid_count`, `partial_count`, `pending_count`, `by_type`, `by_class`, `monthly` |
+| **Header tenant** | `X-School-ID` (UUID) dans chaque requête |
+| **Auth tokens** | Access (30min) + Refresh (7j) + Blacklist sur logout |
+
+---
+
+## 1️⃣1️⃣ Infrastructure Docker
 
 ### docker-compose.yml (5 services)
 
@@ -445,13 +490,13 @@ Les tâches `send_grade_notification`, `send_absence_notification` et `send_anno
 ```bash
 cd backends
 docker compose up --build
-# API REST disponible sur http://localhost:8000/api/
-# WebSocket disponible sur ws://localhost:8000/ws/messaging/?token=<jwt>
+# API REST : http://localhost:8000/api/
+# WebSocket : ws://localhost:8000/ws/messaging/?token=<jwt>
 ```
 
 ---
 
-## 1️⃣1️⃣ Performance & Scalabilité
+## 1️⃣2️⃣ Performance & Scalabilité
 
 | Métrique | Cible |
 |----------|-------|
@@ -472,7 +517,7 @@ docker compose up --build
 
 ---
 
-## 1️⃣2️⃣ Design System
+## 1️⃣3️⃣ Design System
 
 ### Tokens CSS (`index.css`)
 
@@ -492,7 +537,7 @@ docker compose up --build
 
 ---
 
-## 1️⃣3️⃣ Temps réel (WebSocket)
+## 1️⃣4️⃣ Temps réel (WebSocket)
 
 ### Architecture
 
@@ -527,47 +572,47 @@ Frontend (useRealtimeMessaging)          Backend (Django Channels)
 | Server → Client | `conversation_updated` | `{conversation: {...}}` | Conversation mise à jour |
 | Server → Client | `read_confirmed` | `{conversation_id}` | Confirmation de lecture |
 
-### Frontend — Dégradation gracieuse
+### Dégradation gracieuse
 
-- **Avec backend WebSocket** : Connexion `wss://`, messages instantanés, notifications browser push
-- **Sans backend (mock)** : Fallback polling 10s via React Query `refetchInterval`, pas de notifications browser
-- **Indicateur visuel** : Icône Wifi (vert = connecté) / WifiOff (gris = polling) dans le header messagerie
+- **Avec backend WebSocket** : Connexion `wss://`, messages instantanés, notifications browser
+- **Sans backend (mock)** : Fallback polling 10s via React Query `refetchInterval`
+- **Indicateur visuel** : Icône Wifi (vert = connecté) / WifiOff (gris = polling)
 
 ---
 
-## 1️⃣4️⃣ Roadmap
+## 1️⃣5️⃣ Roadmap
 
-### ✅ Implémenté (Lots 1–6 + Backend + WebSocket)
+### ✅ Implémenté
 
-- Landing page, login avec 7 rôles
-- 7 dashboards (admin, teacher, parent, student, accountant, director, super-admin)
+- Landing page, login avec 9 rôles
+- 9 dashboards (admin, teacher, parent, student, accountant, director, super-admin, censeur, secrétaire)
 - CRUD complet : élèves, enseignants, matières, classes
-- Évaluations (interrogations + devoirs) avec upload documents
+- Évaluations avec upload documents
 - Délibérations, classements, bulletins PDF
-- Années scolaires, niveaux & classes, emplois du temps
+- Années scolaires, niveaux & classes
+- Emplois du temps avancé (lundi→samedi, drag & drop, conflits)
 - Annonces catégorisées avec ciblage par rôle
-- Bibliothèque de ressources pédagogiques
 - Statistiques avancées (8 graphiques Recharts)
-- Centre de notifications (polling 30s, filtres, mark all read)
-- Paiements scolaires (KPI, partiel/total, reçus)
-- Import/Export CSV (élèves, notes, paiements) avec validation
-- Vue super-admin multi-école (comparaisons, KPI globaux)
+- Notifications (filtrage par user_id, polling 30s)
+- Paiements (KPI, reçus, defaulters, student-summary, stats enrichies)
+- Import/Export CSV avec validation
+- Vue super-admin multi-école
+- Cartes scolaires (QR code, PDF)
 - Architecture multi-tenant (SchoolProvider + X-School-ID)
-- Backend Django REST complet (21 modèles, 19 ViewSets)
-- 5 tâches Celery (notifications auto, PDF bulletins, paiements en retard)
+- Backend Django REST complet (21 modèles, ViewSets)
+- Authentification JWT complète (login, refresh, logout blacklist)
+- Messagerie interne (multi-participants, WebSocket, badges)
+- 5 tâches Celery + signaux auto
 - Docker Compose (5 services — Daphne ASGI)
-- Authentification JWT avec protection routes + refresh auto
-- **Module 14 — Emploi du temps avancé** : drag & drop HTML5 natif, détection de conflits visuels, couleurs par matière, vue par classe/enseignant, impression, création de créneaux via dialogue
-- **Module 15 — Messagerie interne** : conversations multi-participants entre rôles, envoi de messages, badges non-lus, création de conversations avec sélection de contacts, interface split-panel responsive
-- **Endpoints Django messagerie** : ViewSets conversations, messages, contacts + sérialiseurs complets
-- **WebSocket temps réel** : Django Channels + Daphne ASGI, `MessagingConsumer` (new_message, mark_read, ping/pong), `JWTAuthMiddleware` pour WS, broadcast automatique aux participants, Redis channel layer
-- **Frontend temps réel** : `useRealtimeMessaging` hook (auto-reconnect backoff exponentiel, heartbeat 30s, invalidation React Query, notifications browser push via Notification API, toasts in-app, indicateur visuel connexion)
+- Alignement complet frontend/backend (jours FR, notifications user_id, paiements extras, messagerie UUID)
 
 ### 🔜 À implémenter
 
 | Priorité | Module | Détail |
 |----------|--------|--------|
 | 🔴 Haute | Upload S3 | Presigned URLs pour épreuves/corrections |
+| 🔴 Haute | Validation Zod | Formulaires notes, paiements, élèves |
+| 🟡 Moyenne | Pagination frontend | Hook `usePagination` pour listes volumineuses |
 | 🟡 Moyenne | Intégration Stripe | Paiements en ligne |
 | 🟡 Moyenne | Tests unitaires | Django tests + Vitest frontend |
 | 🟢 Basse | WhatsApp API | Notifications parents |
@@ -576,4 +621,4 @@ Frontend (useRealtimeMessaging)          Backend (Django Channels)
 
 ---
 
-*Document mis à jour le 08/03/2026 — Architecture complète Lots 1–6 + Backend Django + Celery + Docker + Emploi du temps drag & drop + Messagerie interne + WebSocket temps réel (Django Channels + Daphne ASGI).*
+*Document mis à jour le 10/04/2026 — Architecture complète avec alignements frontend/backend (jours FR, notifications user_id, paiements defaulters/student-summary/stats, messagerie UUID).*

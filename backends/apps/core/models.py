@@ -265,8 +265,8 @@ class Absence(TenantModel):
 
 class Schedule(TenantModel):
     DAY_CHOICES = [
-        ('monday', 'Lundi'), ('tuesday', 'Mardi'), ('wednesday', 'Mercredi'),
-        ('thursday', 'Jeudi'), ('friday', 'Vendredi'),
+        ('lundi', 'Lundi'), ('mardi', 'Mardi'), ('mercredi', 'Mercredi'),
+        ('jeudi', 'Jeudi'), ('vendredi', 'Vendredi'), ('samedi', 'Samedi'),
     ]
     class_obj = models.ForeignKey(Class, on_delete=models.CASCADE, related_name='schedules')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
@@ -320,21 +320,7 @@ class Announcement(TenantModel):
         return self.title
 
 
-# ─── Bibliothèque ───────────────────────────────────────────
 
-class LibraryResource(TenantModel):
-    title = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    file_url = models.URLField()
-    subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
-    uploaded_by = models.ForeignKey(User, on_delete=models.CASCADE)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['-created_at']
-
-    def __str__(self):
-        return self.title
 
 
 # ─── Notifications ──────────────────────────────────────────

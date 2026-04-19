@@ -23,7 +23,7 @@ from .services import (
 from .models import (
     School, UserRole, AcademicYear, Level, Class, Subject,
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
-    Absence, Schedule, Deliberation, Announcement, LibraryResource,
+    Absence, Schedule, Deliberation, Announcement,
     Notification, Payment, PaymentReceipt,
     Conversation, ConversationParticipant, Message,
 )
@@ -33,7 +33,7 @@ from .serializers import (
     StudentSerializer, TeacherSerializer, TeacherAssignmentSerializer,
     EvaluationSerializer, EvaluationDocumentSerializer,
     AbsenceSerializer, ScheduleSerializer, DeliberationSerializer,
-    AnnouncementSerializer, LibraryResourceSerializer,
+    AnnouncementSerializer,
     NotificationSerializer, PaymentSerializer, PaymentReceiptSerializer,
     ConversationSerializer, MessageSerializer, CreateConversationSerializer, ContactSerializer,
 )
@@ -217,6 +217,16 @@ class StudentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
             qs = qs.filter(parent_id=parent_id)
         return qs
 
+    @action(detail=False, methods=['get'], url_path='me')
+    def me(self, request):
+        """GET /api/students/me/ — Return the student profile of the current user."""
+        try:
+            student = Student.objects.get(user=request.user)
+            serializer = self.get_serializer(student)
+            return Response(serializer.data)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Profil élève non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
     @action(detail=True, methods=['get'])
     def average(self, request, pk=None):
         """GET /api/students/{id}/average/?term=1"""
@@ -301,6 +311,10 @@ class EvaluationDocumentViewSet(viewsets.ModelViewSet):
         evaluation_id = self.request.query_params.get('evaluation_id')
         if evaluation_id:
             qs = qs.filter(evaluation_id=evaluation_id)
+        # Tenant filter: only docs for evaluations in the current school
+        school = get_current_school()
+        if school:
+            qs = qs.filter(evaluation__school=school)
         return qs
 
     def perform_create(self, serializer):
@@ -375,21 +389,7 @@ class AnnouncementViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
         serializer.save(author=self.request.user, school=school)
 
 
-class LibraryResourceViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
-    serializer_class = LibraryResourceSerializer
-    queryset = LibraryResource.objects.all()
-    filterset_fields = ['subject']
 
-    def get_queryset(self):
-        qs = super().get_queryset()
-        subject_id = self.request.query_params.get('subject_id')
-        if subject_id:
-            qs = qs.filter(subject_id=subject_id)
-        return qs
-
-    def perform_create(self, serializer):
-        school = get_current_school()
-        serializer.save(uploaded_by=self.request.user, school=school)
 
 
 class NotificationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
@@ -398,14 +398,19 @@ class NotificationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     filterset_fields = ['read', 'type']
 
     def get_queryset(self):
-        qs = Notification.objects.filter(user=self.request.user)
+        # Start from tenant-filtered queryset
+        qs = super().get_queryset().filter(user=self.request.user)
         # Support user_id filter for admin views
         user_id = self.request.query_params.get('user_id')
         if user_id:
-            qs = Notification.objects.filter(user_id=user_id)
+            qs = super().get_queryset().filter(user_id=user_id)
         user_role = self.request.query_params.get('user_role')
         if user_role:
-            role_user_ids = UserRole.objects.filter(role=user_role).values_list('user_id', flat=True)
+            school = get_current_school()
+            role_qs = UserRole.objects.filter(role=user_role)
+            if school:
+                role_qs = role_qs.filter(school=school)
+            role_user_ids = role_qs.values_list('user_id', flat=True)
             qs = qs.filter(user_id__in=role_user_ids)
         return qs
 
@@ -443,9 +448,13 @@ class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='record_payment')
     def record_payment(self, request, pk=None):
         """POST /api/payments/{id}/record_payment/ — Enregistrer un paiement partiel/total."""
+        from decimal import Decimal, InvalidOperation
         payment = self.get_object()
-        amount = request.data.get('amount', 0)
-        payment.amount_paid += float(amount)
+        try:
+            amount = Decimal(str(request.data.get('amount', 0)))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({'detail': 'Montant invalide'}, status=status.HTTP_400_BAD_REQUEST)
+        payment.amount_paid += amount
         if payment.amount_paid >= payment.amount:
             payment.status = 'paid'
             payment.paid_at = timezone.now()
@@ -456,17 +465,105 @@ class PaymentViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
-        """GET /api/payments/stats/ — Payment statistics."""
+        """GET /api/payments/stats/ — Payment statistics (aligned with frontend)."""
         qs = self.get_queryset()
-        total_expected = qs.aggregate(total=Sum('amount'))['total'] or 0
-        total_collected = qs.aggregate(total=Sum('amount_paid'))['total'] or 0
-        total_pending = float(total_expected) - float(total_collected)
+        total_expected = float(qs.aggregate(total=Sum('amount'))['total'] or 0)
+        total_collected = float(qs.aggregate(total=Sum('amount_paid'))['total'] or 0)
+        total_pending = total_expected - total_collected
         overdue_count = qs.filter(status='overdue').count()
+        paid_count = qs.filter(status='paid').count()
+        partial_count = qs.filter(status='partial').count()
+        pending_count = qs.filter(status='pending').count()
+        collection_rate = round((total_collected / total_expected * 100), 1) if total_expected > 0 else 0
+
+        # By type
+        by_type_qs = qs.values('type').annotate(
+            amount=Sum('amount'), collected=Sum('amount_paid')
+        )
+        type_labels = {'tuition': 'Scolarité', 'registration': 'Inscription',
+                       'transport': 'Transport', 'canteen': 'Cantine', 'other': 'Autre'}
+        by_type = [
+            {'type': row['type'], 'label': type_labels.get(row['type'], row['type']),
+             'amount': float(row['amount']), 'collected': float(row['collected'])}
+            for row in by_type_qs
+        ]
+
+        # By class
+        by_class_qs = qs.values(class_name=F('student__current_class__name')).annotate(
+            expected=Sum('amount'), collected=Sum('amount_paid'),
+            defaulters=Count('student', filter=Q(status='overdue'), distinct=True),
+        )
+        by_class = [
+            {'class_name': row['class_name'] or '', 'expected': float(row['expected']),
+             'collected': float(row['collected']), 'defaulters': row['defaulters']}
+            for row in by_class_qs
+        ]
+
+        # Monthly (current year)
+        from django.db.models.functions import TruncMonth, ExtractMonth
+        monthly_qs = qs.annotate(month=TruncMonth('due_date')).values('month').annotate(
+            expected=Sum('amount'), collected=Sum('amount_paid'),
+        ).order_by('month')
+        month_names = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun',
+                       'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc']
+        monthly = [
+            {'month': month_names[row['month'].month - 1] if row['month'] else '',
+             'expected': float(row['expected']), 'collected': float(row['collected'])}
+            for row in monthly_qs
+        ]
+
         return Response({
-            'total_expected': float(total_expected),
-            'total_collected': float(total_collected),
+            'total_expected': total_expected,
+            'total_collected': total_collected,
             'total_pending': total_pending,
             'overdue_count': overdue_count,
+            'collection_rate': collection_rate,
+            'paid_count': paid_count,
+            'partial_count': partial_count,
+            'pending_count': pending_count,
+            'by_type': by_type,
+            'by_class': by_class,
+            'monthly': monthly,
+        })
+
+    @action(detail=False, methods=['get'])
+    def defaulters(self, request):
+        """GET /api/payments/defaulters/ — Students with overdue payments."""
+        qs = self.get_queryset().filter(
+            Q(status='overdue') | Q(status='partial', due_date__lt=timezone.now().date())
+        )
+        student_map = {}
+        for p in qs.select_related('student', 'student__current_class'):
+            sid = str(p.student_id)
+            if sid not in student_map:
+                student_map[sid] = {
+                    'student_id': sid,
+                    'student_name': p.student.name,
+                    'class_name': p.student.current_class.name if p.student.current_class else '',
+                    'total_due': 0, 'total_paid': 0, 'total_remaining': 0,
+                    'overdue_items': [],
+                }
+            entry = student_map[sid]
+            entry['total_due'] += float(p.amount)
+            entry['total_paid'] += float(p.amount_paid)
+            entry['total_remaining'] += float(p.amount - p.amount_paid)
+            entry['overdue_items'].append(PaymentSerializer(p).data)
+        result = sorted(student_map.values(), key=lambda x: x['total_remaining'], reverse=True)
+        return Response(result)
+
+    @action(detail=False, methods=['get'], url_path='student-summary/(?P<student_id>[^/.]+)')
+    def student_summary(self, request, student_id=None):
+        """GET /api/payments/student-summary/{student_id}/ — Fee summary for a student."""
+        payments = self.get_queryset().filter(student_id=student_id)
+        total_due = float(payments.aggregate(t=Sum('amount'))['t'] or 0)
+        total_paid = float(payments.aggregate(t=Sum('amount_paid'))['t'] or 0)
+        receipts = PaymentReceipt.objects.filter(payment__in=payments)
+        return Response({
+            'total_due': total_due,
+            'total_paid': total_paid,
+            'total_remaining': total_due - total_paid,
+            'payments': PaymentSerializer(payments, many=True).data,
+            'receipts': PaymentReceiptSerializer(receipts, many=True).data,
         })
 
 
@@ -480,6 +577,10 @@ class PaymentReceiptViewSet(viewsets.ModelViewSet):
         payment_id = self.request.query_params.get('payment_id')
         if payment_id:
             qs = qs.filter(payment_id=payment_id)
+        # Tenant filter: only receipts for payments in the current school
+        school = get_current_school()
+        if school:
+            qs = qs.filter(payment__school=school)
         return qs
 
 
@@ -506,10 +607,14 @@ class ConversationViewSet(TenantViewSetMixin, viewsets.ModelViewSet):
 
         # Add creator as participant
         ConversationParticipant.objects.create(conversation=conv, user=request.user)
-        # Add other participants
+        # Add other participants (support both int PK and string/UUID lookups)
         for uid in data['participant_ids']:
             try:
-                user = User.objects.get(id=uid)
+                # Try integer PK first, then by username/email
+                try:
+                    user = User.objects.get(id=int(uid))
+                except (ValueError, User.DoesNotExist):
+                    user = User.objects.get(Q(username=uid) | Q(email=uid))
                 ConversationParticipant.objects.get_or_create(conversation=conv, user=user)
             except User.DoesNotExist:
                 pass

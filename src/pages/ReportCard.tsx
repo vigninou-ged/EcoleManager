@@ -4,6 +4,9 @@ import { ArrowLeft, Download, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useTenantData } from "@/hooks/useTenantData";
+import { useAuth } from "@/contexts/AuthContext";
+import { canAccessStudent } from "@/lib/accessControl";
+import { auditLogger } from "@/lib/auditLogger";
 import {
   computeSubjectAverages,
   computeGeneralAverage,
@@ -16,7 +19,8 @@ import autoTable from "jspdf-autotable";
 
 export default function ReportCard() {
   const { id } = useParams<{ id: string }>();
-  const { students, subjects, evaluations } = useTenantData();
+  const { user } = useAuth();
+  const { students, subjects, evaluations, teachers } = useTenantData();
   const student = students.find(s => s.id === id);
 
   if (!student) {
@@ -25,6 +29,23 @@ export default function ReportCard() {
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
           <p>Élève non trouvé</p>
           <Link to="/admin"><Button variant="outline" className="mt-4">Retour</Button></Link>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  // 🔒 Contrôle de propriété intra-tenant sur le bulletin
+  if (!canAccessStudent(user, student, teachers)) {
+    auditLogger.log("UNAUTHORIZED_ACCESS", `Accès refusé au bulletin de ${student.name}`, {
+      userId: user?.id,
+      userRole: user?.role,
+      metadata: { studentId: student.id, route: "/report/:id" },
+    });
+    return (
+      <DashboardLayout>
+        <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
+          <p>Accès refusé : vous n'êtes pas autorisé à consulter ce bulletin.</p>
+          <Link to="/"><Button variant="outline" className="mt-4">Retour</Button></Link>
         </div>
       </DashboardLayout>
     );
@@ -39,12 +60,12 @@ export default function ReportCard() {
   // Compute per-term and annual data
   const terms = [1, 2, 3] as const;
   const termData = terms.map(term => {
-    const subjectAvgs = computeSubjectAverages(evaluations as any, subjectsWithCoef, student.id, term);
+    const subjectAvgs = computeSubjectAverages(evaluations, subjectsWithCoef, student.id, term);
     const moyenne = computeGeneralAverage(subjectAvgs);
     return { term, subjectAvgs, moyenne };
   });
 
-  const annualSubjectAvgs = computeSubjectAverages(evaluations as any, subjectsWithCoef, student.id);
+  const annualSubjectAvgs = computeSubjectAverages(evaluations, subjectsWithCoef, student.id);
   const moyenneGenerale = computeGeneralAverage(annualSubjectAvgs);
   const { status, comment } = getDeliberationStatus(moyenneGenerale);
 
@@ -52,7 +73,7 @@ export default function ReportCard() {
   const classStudents = students.filter(s => s.class === student.class);
   const classAverages = classStudents.map(s => ({
     student_id: s.id,
-    moyenne: computeGeneralAverage(computeSubjectAverages(evaluations as any, subjectsWithCoef, s.id)),
+    moyenne: computeGeneralAverage(computeSubjectAverages(evaluations, subjectsWithCoef, s.id)),
   }));
   const rankings = computeRankings(classAverages);
   const rank = rankings.find(r => r.student_id === student.id)?.rank || 0;
@@ -88,7 +109,7 @@ export default function ReportCard() {
       headStyles: { fillColor: [59, 130, 246] },
     });
 
-    const finalY = (doc as any).lastAutoTable.finalY || 120;
+    const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY || 120;
     doc.setFontSize(14);
     doc.text(`Moyenne générale : ${moyenneGenerale}/20`, 20, finalY + 15);
     doc.text(`Rang : ${rank}/${classStudents.length}`, 20, finalY + 25);
@@ -128,7 +149,7 @@ export default function ReportCard() {
         headStyles: { fillColor: [100, 116, 139] },
       });
 
-      startY = (doc as any).lastAutoTable.finalY + 10;
+      startY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
     });
 
     doc.save(`releve_${student.name.replace(/\s/g, "_")}.pdf`);

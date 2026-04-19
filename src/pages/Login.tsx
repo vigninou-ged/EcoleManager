@@ -24,15 +24,29 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { login, user } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
 
-  const handleLoginSuccess = (loggedUser: { role: UserRole }) => {
-    navigate(from || defaultRoutes[loggedUser.role] || "/directeur", { replace: true });
-    toast.success("Connexion réussie");
+  const handleLogin = async (loginEmail: string, loginPassword: string) => {
+    setIsSubmitting(true);
+    try {
+      const loggedUser = await login(loginEmail, loginPassword);
+      // Set default school for mock mode
+      if (!localStorage.getItem("current_school_id")) {
+        localStorage.setItem("current_school_id", "sch1");
+      }
+      const targetRoute = from || defaultRoutes[loggedUser.role] || "/directeur";
+      navigate(targetRoute, { replace: true });
+      toast.success("Connexion réussie");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Erreur de connexion";
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,51 +55,13 @@ export default function Login() {
       toast.error("Veuillez remplir tous les champs");
       return;
     }
-    setIsSubmitting(true);
-    try {
-      await login(email, password);
-      // After login, get user from authApi.getMe via context reload
-      // We need to read from the token to get role for redirect
-      const token = localStorage.getItem("access_token");
-      if (token) {
-        const userId = token.split("_")[2];
-        const roleMap: Record<string, UserRole> = {
-          u1: "directeur", u2: "censeur", u3: "secretaire", u4: "comptable",
-          u5: "enseignant", u6: "parent", u7: "eleve", u8: "superadmin"
-        };
-        const role = roleMap[userId] || "directeur";
-        navigate(from || defaultRoutes[role], { replace: true });
-      }
-      toast.success("Connexion réussie");
-    } catch (err: any) {
-      toast.error(err.message || "Erreur de connexion");
-    } finally {
-      setIsSubmitting(false);
-    }
+    await handleLogin(email, password);
   };
 
-  const quickLogin = async (email: string, password: string) => {
-    setEmail(email);
-    setPassword(password);
-    setIsSubmitting(true);
-    try {
-      await login(email, password);
-      const token = localStorage.getItem("access_token");
-      if (token) {
-        const userId = token.split("_")[2];
-        const roleMap: Record<string, UserRole> = {
-          u1: "directeur", u2: "censeur", u3: "secretaire", u4: "comptable",
-          u5: "enseignant", u6: "parent", u7: "eleve", u8: "superadmin"
-        };
-        const role = roleMap[userId] || "directeur";
-        navigate(defaultRoutes[role], { replace: true });
-      }
-      toast.success("Connexion réussie");
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const quickLogin = async (qEmail: string, qPassword: string) => {
+    setEmail(qEmail);
+    setPassword(qPassword);
+    await handleLogin(qEmail, qPassword);
   };
 
   return (
@@ -154,6 +130,12 @@ export default function Login() {
               {isSubmitting ? "Connexion..." : "Se connecter"}
             </Button>
           </form>
+
+          <div className="mt-4 text-center">
+            <Link to="/forgot-password" className="text-sm text-primary hover:underline">
+              Mot de passe oublié ?
+            </Link>
+          </div>
         </div>
 
         {/* Demo credentials */}

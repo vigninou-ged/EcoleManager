@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from .models import (
     School, UserRole, AcademicYear, Level, Class, Subject,
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
-    Absence, Schedule, Deliberation, Announcement, LibraryResource,
+    Absence, Schedule, Deliberation, Announcement,
     Notification, Payment, PaymentReceipt,
     Conversation, ConversationParticipant, Message,
 )
@@ -51,7 +51,6 @@ class RegisterSerializer(serializers.Serializer):
 # ─── School ──────────────────────────────────────────────────
 
 class SchoolSerializer(serializers.ModelSerializer):
-    # Map backend snake_case to frontend camelCase
     directorName = serializers.CharField(source='director_name', required=False)
     directorTitle = serializers.CharField(source='director_title', required=False)
     contactEmail = serializers.EmailField(source='contact_email', required=False)
@@ -80,7 +79,6 @@ class UserRoleSerializer(serializers.ModelSerializer):
 # ─── Academic ────────────────────────────────────────────────
 
 class AcademicYearSerializer(serializers.ModelSerializer):
-    # Frontend uses 'system' (trimestre/semestre) and 'school_type'
     system = serializers.CharField(source='system_type', read_only=True)
     school_type = serializers.SerializerMethodField()
 
@@ -91,7 +89,6 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         extra_kwargs = {'system_type': {'write_only': True}}
 
     def get_school_type(self, obj):
-        # Derive from school's type field
         if obj.school:
             return 'privee' if obj.school.type == 'private' else 'publique'
         return 'privee'
@@ -130,7 +127,6 @@ class ClassSerializer(serializers.ModelSerializer):
 
 
 class SubjectSerializer(serializers.ModelSerializer):
-    # Frontend expects teacher_id and class_name — we provide them from assignments
     teacher_id = serializers.SerializerMethodField()
     class_name = serializers.SerializerMethodField()
 
@@ -164,7 +160,6 @@ class StudentSerializer(serializers.ModelSerializer):
 
 
 class TeacherSerializer(serializers.ModelSerializer):
-    # Frontend expects subject and classes[] — derive from assignments
     subject = serializers.SerializerMethodField()
     classes = serializers.SerializerMethodField()
 
@@ -199,9 +194,13 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
 # ─── Evaluations ─────────────────────────────────────────────
 
 class EvaluationSerializer(serializers.ModelSerializer):
-    # Frontend expects student_id, subject_id (not student, subject)
-    student_id = serializers.UUIDField(source='student_id')
-    subject_id = serializers.UUIDField(source='subject_id')
+    # Use source pointing to the FK relation so field name differs from source
+    student_id = serializers.PrimaryKeyRelatedField(
+        source='student', queryset=Student.objects.all()
+    )
+    subject_id = serializers.PrimaryKeyRelatedField(
+        source='subject', queryset=Subject.objects.all()
+    )
     student_name = serializers.CharField(source='student.name', read_only=True)
     subject_name = serializers.CharField(source='subject.name', read_only=True)
 
@@ -213,8 +212,9 @@ class EvaluationSerializer(serializers.ModelSerializer):
 
 
 class EvaluationDocumentSerializer(serializers.ModelSerializer):
-    # Frontend uses evaluation_id, file_type — backend has evaluation, doc_type
-    evaluation_id = serializers.UUIDField(source='evaluation_id')
+    evaluation_id = serializers.PrimaryKeyRelatedField(
+        source='evaluation', queryset=Evaluation.objects.all()
+    )
     file_type = serializers.CharField(source='doc_type')
     uploaded_by = serializers.SerializerMethodField()
 
@@ -231,7 +231,9 @@ class EvaluationDocumentSerializer(serializers.ModelSerializer):
 # ─── Other Models ────────────────────────────────────────────
 
 class AbsenceSerializer(serializers.ModelSerializer):
-    student_id = serializers.UUIDField(source='student_id')
+    student_id = serializers.PrimaryKeyRelatedField(
+        source='student', queryset=Student.objects.all()
+    )
     student_name = serializers.CharField(source='student.name', read_only=True)
 
     class Meta:
@@ -241,12 +243,17 @@ class AbsenceSerializer(serializers.ModelSerializer):
 
 
 class ScheduleSerializer(serializers.ModelSerializer):
-    # Frontend uses class_id, subject_id, teacher_id
-    class_id = serializers.UUIDField(source='class_obj_id')
+    class_id = serializers.PrimaryKeyRelatedField(
+        source='class_obj', queryset=Class.objects.all()
+    )
     class_name = serializers.CharField(source='class_obj.name', read_only=True)
-    subject_id = serializers.UUIDField(source='subject_id')
+    subject_id = serializers.PrimaryKeyRelatedField(
+        source='subject', queryset=Subject.objects.all()
+    )
     subject_name = serializers.CharField(source='subject.name', read_only=True)
-    teacher_id = serializers.UUIDField(source='teacher_id')
+    teacher_id = serializers.PrimaryKeyRelatedField(
+        source='teacher', queryset=Teacher.objects.all()
+    )
     teacher_name = serializers.CharField(source='teacher.name', read_only=True)
 
     class Meta:
@@ -266,42 +273,24 @@ class DeliberationSerializer(serializers.ModelSerializer):
 
 
 class AnnouncementSerializer(serializers.ModelSerializer):
-    author_id = serializers.IntegerField(source='author_id', read_only=True)
     author_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Announcement
-        fields = ['id', 'title', 'content', 'author_id', 'author_name',
+        fields = ['id', 'title', 'content', 'author', 'author_name',
                   'target_roles', 'category', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'author', 'created_at']
 
     def get_author_name(self, obj):
         return obj.author.get_full_name() or obj.author.username
 
 
-class LibraryResourceSerializer(serializers.ModelSerializer):
-    subject_id = serializers.UUIDField(source='subject_id')
-    subject_name = serializers.CharField(source='subject.name', read_only=True)
-    uploaded_by = serializers.SerializerMethodField()
-
-    class Meta:
-        model = LibraryResource
-        fields = ['id', 'title', 'description', 'file_url', 'subject_id', 'subject_name',
-                  'uploaded_by', 'created_at']
-        read_only_fields = ['id', 'created_at']
-
-    def get_uploaded_by(self, obj):
-        return obj.uploaded_by.get_full_name() if obj.uploaded_by else ''
-
-
 class NotificationSerializer(serializers.ModelSerializer):
-    # Frontend GlobalNotification uses user_id, user_role
-    user_id = serializers.IntegerField(source='user_id', read_only=True)
     user_role = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
-        fields = ['id', 'user_id', 'user_role', 'title', 'message', 'type', 'read', 'link', 'created_at']
+        fields = ['id', 'user', 'user_role', 'title', 'message', 'type', 'read', 'link', 'created_at']
         read_only_fields = ['id', 'created_at']
 
     def get_user_role(self, obj):
@@ -310,7 +299,9 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
-    student_id = serializers.UUIDField(source='student_id')
+    student_id = serializers.PrimaryKeyRelatedField(
+        source='student', queryset=Student.objects.all()
+    )
     student_name = serializers.CharField(source='student.name', read_only=True)
     class_name = serializers.SerializerMethodField()
 
@@ -327,7 +318,9 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class PaymentReceiptSerializer(serializers.ModelSerializer):
-    payment_id = serializers.UUIDField(source='payment_id', read_only=True)
+    payment_id = serializers.PrimaryKeyRelatedField(
+        source='payment', queryset=Payment.objects.all()
+    )
 
     class Meta:
         model = PaymentReceipt
@@ -338,7 +331,7 @@ class PaymentReceiptSerializer(serializers.ModelSerializer):
 # ─── Messagerie ──────────────────────────────────────────────
 
 class ConversationParticipantSerializer(serializers.ModelSerializer):
-    user_id = serializers.IntegerField(source='user.id', read_only=True)
+    user_id = serializers.CharField(source='user.id', read_only=True)
     user_name = serializers.SerializerMethodField()
     user_role = serializers.SerializerMethodField()
 
@@ -362,7 +355,7 @@ class ConversationParticipantSerializer(serializers.ModelSerializer):
 
 
 class MessageSerializer(serializers.ModelSerializer):
-    sender_id = serializers.IntegerField(source='sender.id', read_only=True)
+    sender_id = serializers.CharField(source='sender.id', read_only=True)
     sender_name = serializers.SerializerMethodField()
     sender_role = serializers.SerializerMethodField()
     conversation_id = serializers.CharField(source='conversation.id', read_only=True)
@@ -404,13 +397,14 @@ class ConversationSerializer(serializers.ModelSerializer):
 
 
 class CreateConversationSerializer(serializers.Serializer):
-    participant_ids = serializers.ListField(child=serializers.IntegerField())
+    # Accept both string UUIDs and integer PKs from frontend
+    participant_ids = serializers.ListField(child=serializers.CharField())
     subject = serializers.CharField(max_length=200)
     initial_message = serializers.CharField()
 
 
 class ContactSerializer(serializers.ModelSerializer):
-    user_id = serializers.IntegerField(source='user.id')
+    user_id = serializers.CharField(source='user.id')
     user_name = serializers.SerializerMethodField()
     user_role = serializers.CharField(source='role')
 

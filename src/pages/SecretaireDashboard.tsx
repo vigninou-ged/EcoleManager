@@ -1,9 +1,24 @@
+import { useState, useCallback, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, GraduationCap, BookOpen, FileText, FolderOpen, Megaphone } from "lucide-react";
-import { students, teachers, classes } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
+import TeacherClassAssignment from "@/components/censeur/TeacherClassAssignment";
+import AssignmentHistoryLog from "@/components/censeur/AssignmentHistoryLog";
 
 export default function SecretaireDashboard() {
+  const { students, teachers, classes } = useTenantData();
+
+  const [localTeachers, setLocalTeachers] = useState(teachers);
+  useEffect(() => {
+    if (teachers.length > 0) setLocalTeachers(teachers);
+  }, [teachers]);
+
+  const handleAssign = useCallback((teacherId: string, newClasses: string[]) => {
+    setLocalTeachers(prev =>
+      prev.map(t => (t.id === teacherId ? { ...t, classes: newClasses } : t))
+    );
+  }, []);
   return (
     <DashboardLayout role="secretaire">
       <div className="space-y-6">
@@ -27,7 +42,7 @@ export default function SecretaireDashboard() {
           <Card>
             <CardContent className="p-4 text-center">
               <BookOpen className="w-5 h-5 mx-auto mb-2 text-chart-2" />
-              <p className="text-lg font-bold text-foreground">{teachers.length}</p>
+              <p className="text-lg font-bold text-foreground">{localTeachers.length}</p>
               <p className="text-xs text-muted-foreground">Enseignants</p>
             </CardContent>
           </Card>
@@ -86,6 +101,14 @@ export default function SecretaireDashboard() {
             ))}
           </CardContent>
         </Card>
+        {/* Teacher class assignment */}
+        <TeacherClassAssignment
+          teachers={localTeachers}
+          allClasses={classes}
+          onAssign={handleAssign}
+          changedByRole="Secrétaire"
+        />
+        <AssignmentHistoryLog />
       </div>
     </DashboardLayout>
   );

@@ -133,30 +133,22 @@ describe('API Client - Sécurité Multi-Tenant', () => {
   });
 
   describe('🔒 Critère de Sécurité #2: Gestion des états non sécurisés', () => {
-    it('logue une alerte si aucun tenant ID n\'est trouvé', async () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      
+    it('lance une erreur si aucun tenant ID n\'est trouvé', async () => {
       mockLocalStorage.getItem.mockImplementation((key) => {
         switch (key) {
           case 'access_token':
             return 'valid_access_token';
           case 'current_school_id':
-            return null; // Pas de school ID
+            return null;
           default:
             return null;
         }
       });
 
-      await apiClient.get('/test-endpoint');
-
-      expect(consoleSpy).toHaveBeenCalledWith('🔒 SECURITY ALERT: No tenant ID found in localStorage');
-      
-      consoleSpy.mockRestore();
+      await expect(apiClient.get('/test-endpoint')).rejects.toThrow(
+        'Tenant ID required for all API calls'
+      );
     });
-
-    // Note: Les tests de blocage en production vs développement sont omis
-    // car import.meta.env.PROD est inliné par Vite et ne peut pas être mocké
-    // de manière fiable. Le comportement est vérifié par les tests d'intégration.
   });
 
   describe('🔒 Critère de Sécurité #3: Changement de tenant', () => {
@@ -200,47 +192,26 @@ describe('API Client - Sécurité Multi-Tenant', () => {
   });
 
   describe('🔒 Critère de Sécurité #4: Gestion des erreurs d\'authentification', () => {
-    it('gère correctement les erreurs 401 avec refresh token', async () => {
-      // Mock de la séquence : échec 401 puis refresh puis succès
+    it('re-tente la requête originale après un refresh réussi', async () => {
+      // 1st call: 401, 2nd: refresh OK, 3rd: retry OK
       mockFetch
-        .mockResolvedValueOnce({
-          ok: false,
-          status: 401
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ access: 'new_access_token' })
-        });
+        .mockResolvedValueOnce({ ok: false, status: 401 })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ access: 'new_access_token' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: 'success' }) });
 
       mockLocalStorage.getItem.mockImplementation((key) => {
         switch (key) {
-          case 'access_token':
-            return 'expired_token';
-          case 'refresh_token':
-            return 'valid_refresh_token';
-          case 'current_school_id':
-            return 'sch1';
-          default:
-            return null;
+          case 'access_token': return 'expired_token';
+          case 'refresh_token': return 'valid_refresh_token';
+          case 'current_school_id': return 'sch1';
+          default: return null;
         }
       });
 
-      try {
-        await apiClient.get('/test-endpoint');
-      } catch (error) {
-        expect((error as Error).message).toBe('TOKEN_REFRESHED');
-      }
+      const result = await apiClient.get('/test-endpoint');
 
-      // Vérifier que le refresh endpoint est appelé
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/auth/token/refresh/',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ refresh: 'valid_refresh_token' })
-        })
-      );
-
-      // Vérifier que le nouveau token est sauvegardé
+      expect(result).toEqual({ data: 'success' });
+      expect(mockFetch).toHaveBeenCalledTimes(3);
       expect(mockLocalStorage.setItem).toHaveBeenCalledWith('access_token', 'new_access_token');
     });
 

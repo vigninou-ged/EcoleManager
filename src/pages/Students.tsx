@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import DashboardLayout from "@/components/DashboardLayout";
 import { useTenantData } from "@/hooks/useTenantData";
 import { useTenant } from "@/contexts/TenantContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function Students() {
   const [search, setSearch] = useState("");
@@ -15,6 +16,8 @@ export default function Students() {
   // 🔒 Données filtrées par tenant (école courante uniquement)
   const { students, classes, absences, getStudentAverage } = useTenantData();
   const { withTenantProtection } = useTenant();
+  const { user } = useAuth();
+  const isTeacher = user?.role === "enseignant";
 
   const filtered = students.filter(s => {
     const matchSearch = s.name.toLowerCase().includes(search.toLowerCase());
@@ -31,7 +34,7 @@ export default function Students() {
             <h1 className="page-header">Élèves</h1>
             <p className="page-subtitle">Gestion complète des élèves</p>
           </div>
-          <Button><Plus className="w-4 h-4 mr-2" /> Ajouter</Button>
+          {!isTeacher && <Button><Plus className="w-4 h-4 mr-2" /> Ajouter</Button>}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">

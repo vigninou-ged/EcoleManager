@@ -30,7 +30,7 @@ export default function Rankings() {
 
   const studentAverages = useMemo(() =>
     filteredStudents.map(s => {
-      const subjectAvgs = computeSubjectAverages(evaluations as any, subjectsWithCoef, s.id, term);
+      const subjectAvgs = computeSubjectAverages(evaluations, subjectsWithCoef, s.id, term);
       return {
         student_id: s.id,
         student_name: s.name,

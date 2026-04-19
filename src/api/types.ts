@@ -11,6 +11,8 @@ export interface User {
   name: string;
   role: UserRole;
   is_active: boolean;
+  /** École à laquelle l'utilisateur est rattaché. `null` uniquement pour superadmin. */
+  school_id: string | null;
 }
 
 export interface AuthTokens {
@@ -85,7 +87,8 @@ export interface Teacher {
 
 export interface Notification {
   id: string;
-  parent_id: string;
+  /** ID de l'utilisateur destinataire (aligné backend Django : filtrage par `user_id`). */
+  user_id: string;
   message: string;
   type: "absence" | "grade" | "bulletin";
   read: boolean;

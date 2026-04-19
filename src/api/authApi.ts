@@ -4,15 +4,16 @@ import type { LoginRequest, LoginResponse, User } from "./types";
 const USE_MOCK = !import.meta.env.VITE_API_BASE_URL;
 
 // Mock users for development
+// 🔒 Mock users — chaque utilisateur (sauf superadmin) est strictement rattaché à UNE seule école
 const mockUsers: (User & { password: string })[] = [
-  { id: "u1", email: "directeur@ecole.fr", name: "M. Diop", role: "directeur", is_active: true, password: "directeur123" },
-  { id: "u2", email: "censeur@ecole.fr", name: "M. Ndiaye", role: "censeur", is_active: true, password: "censeur123" },
-  { id: "u3", email: "secretaire@ecole.fr", name: "Mme Sow", role: "secretaire", is_active: true, password: "secretaire123" },
-  { id: "u4", email: "comptable@ecole.fr", name: "Mme Niang", role: "comptable", is_active: true, password: "comptable123" },
-  { id: "u5", email: "leclerc@ecole.fr", name: "M. Leclerc", role: "enseignant", is_active: true, password: "teacher123" },
-  { id: "u6", email: "fatou@parent.fr", name: "Fatou Diallo", role: "parent", is_active: true, password: "parent123" },
-  { id: "u7", email: "aminata@ecole.fr", name: "Aminata Diallo", role: "eleve", is_active: true, password: "student123" },
-  { id: "u8", email: "superadmin@ecole.fr", name: "Super Admin", role: "superadmin", is_active: true, password: "super123" },
+  { id: "u1", email: "directeur@ecole.fr", name: "M. Diop", role: "directeur", is_active: true, school_id: "sch1", password: "directeur123" },
+  { id: "u2", email: "censeur@ecole.fr", name: "M. Ndiaye", role: "censeur", is_active: true, school_id: "sch1", password: "censeur123" },
+  { id: "u3", email: "secretaire@ecole.fr", name: "Mme Sow", role: "secretaire", is_active: true, school_id: "sch1", password: "secretaire123" },
+  { id: "u4", email: "comptable@ecole.fr", name: "Mme Niang", role: "comptable", is_active: true, school_id: "sch1", password: "comptable123" },
+  { id: "u5", email: "leclerc@ecole.fr", name: "M. Leclerc", role: "enseignant", is_active: true, school_id: "sch1", password: "teacher123" },
+  { id: "u6", email: "fatou@parent.fr", name: "Fatou Diallo", role: "parent", is_active: true, school_id: "sch1", password: "parent123" },
+  { id: "u7", email: "aminata@ecole.fr", name: "Aminata Diallo", role: "eleve", is_active: true, school_id: "sch1", password: "student123" },
+  { id: "u8", email: "superadmin@ecole.fr", name: "Super Admin", role: "superadmin", is_active: true, school_id: null, password: "super123" },
 ];
 
 export const authApi = {
@@ -56,8 +57,7 @@ export const authApi = {
         // Ignore logout errors
       }
     }
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
+    // Token cleanup is handled by AuthContext — do NOT clear here
   },
 
   async register(data: { email: string; password: string; name: string; role: string }): Promise<User> {

@@ -174,13 +174,16 @@ export function useTeachers() {
 }
 
 // ─── Notifications ───────────────────────────────────────
-export function useParentNotifications(parentId: string) {
+export function useUserNotifications(userId: string) {
   return useQuery({
-    queryKey: ["notifications", parentId],
-    queryFn: () => notificationsApi.getByParent(parentId),
-    enabled: !!parentId,
+    queryKey: ["notifications", userId],
+    queryFn: () => notificationsApi.getForUser(userId),
+    enabled: !!userId,
   });
 }
+
+/** @deprecated Utiliser `useUserNotifications(userId)`. */
+export const useParentNotifications = useUserNotifications;
 
 // ─── Announcements ───────────────────────────────────────
 export function useAnnouncements() {

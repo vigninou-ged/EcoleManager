@@ -5,7 +5,7 @@ from django.contrib import admin
 from .models import (
     School, UserRole, AcademicYear, Level, Class, Subject,
     Student, Teacher, TeacherAssignment, Evaluation, EvaluationDocument,
-    Absence, Schedule, Deliberation, Announcement, LibraryResource,
+    Absence, Schedule, Deliberation, Announcement,
     Notification, Payment, PaymentReceipt,
     Conversation, ConversationParticipant, Message,
 )
@@ -100,7 +100,7 @@ admin.site.register(EvaluationDocument)
 admin.site.register(Schedule)
 admin.site.register(Deliberation)
 admin.site.register(Announcement)
-admin.site.register(LibraryResource)
+
 admin.site.register(Notification)
 admin.site.register(PaymentReceipt)
 admin.site.register(ConversationParticipant)

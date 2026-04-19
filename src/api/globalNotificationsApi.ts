@@ -29,6 +29,7 @@ export const globalNotificationsApi = {
       if (params?.read === "false") result = result.filter(n => !n.read);
       return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
+    // Backend uses user_id and user_role query params matching NotificationViewSet
     const response = await apiClient.get<PaginatedResponse<GlobalNotification>>("/notifications/", params as Record<string, string>);
     return response.results ?? (response as unknown as GlobalNotification[]);
   },

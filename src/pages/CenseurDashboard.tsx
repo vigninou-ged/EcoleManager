@@ -1,12 +1,26 @@
+import { useState, useCallback, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, BookOpen, Calendar, ClipboardList, BarChart3, Eye } from "lucide-react";
 import { useTenantData } from "@/hooks/useTenantData";
+import TeacherClassAssignment from "@/components/censeur/TeacherClassAssignment";
+import AssignmentHistoryLog from "@/components/censeur/AssignmentHistoryLog";
 
 export default function CenseurDashboard() {
-  const { students, evaluations, absences, subjects } = useTenantData();
-  
+  const { students, evaluations, absences, subjects, teachers, classes } = useTenantData();
+
+  const [localTeachers, setLocalTeachers] = useState(teachers);
+  useEffect(() => {
+    if (teachers.length > 0) setLocalTeachers(teachers);
+  }, [teachers]);
+
+  const handleAssign = useCallback((teacherId: string, newClasses: string[]) => {
+    setLocalTeachers(prev =>
+      prev.map(t => (t.id === teacherId ? { ...t, classes: newClasses } : t))
+    );
+  }, []);
+
   const totalEvals = evaluations.length;
   const totalAbsences = absences.length;
   const avgGrade = evaluations.length > 0
@@ -104,6 +118,15 @@ export default function CenseurDashboard() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Teacher class assignment */}
+        <TeacherClassAssignment
+          teachers={localTeachers}
+          allClasses={classes}
+          onAssign={handleAssign}
+          changedByRole="Censeur"
+        />
+        <AssignmentHistoryLog />
       </div>
     </DashboardLayout>
   );

@@ -55,6 +55,7 @@ const navItems: NavItem[] = [
   { label: "Paiements", href: "/payments", icon: CreditCard, roles: ["comptable", "directeur", "superadmin"] },
   { label: "Notifications", href: "/notifications", icon: Bell, roles: ["directeur", "censeur", "secretaire", "comptable", "enseignant", "parent", "eleve", "superadmin"] },
   { label: "Feedback FAQ", href: "/feedback-admin", icon: MessageSquare, roles: ["directeur", "superadmin"] },
+  { label: "Audit Sécurité", href: "/audit-log", icon: ShieldCheck, roles: ["directeur", "superadmin"] },
 ];
 
 interface DashboardLayoutProps {

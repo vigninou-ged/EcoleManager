@@ -21,7 +21,7 @@ router.register(r'absences', views.AbsenceViewSet, basename='absences')
 router.register(r'schedules', views.ScheduleViewSet, basename='schedules')
 router.register(r'deliberations', views.DeliberationViewSet, basename='deliberations')
 router.register(r'announcements', views.AnnouncementViewSet, basename='announcements')
-router.register(r'library', views.LibraryResourceViewSet, basename='library')
+
 router.register(r'notifications', views.NotificationViewSet, basename='notifications')
 router.register(r'payments', views.PaymentViewSet, basename='payments')
 router.register(r'payment-receipts', views.PaymentReceiptViewSet, basename='payment-receipts')

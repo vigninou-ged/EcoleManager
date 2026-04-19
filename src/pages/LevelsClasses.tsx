@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLevels, useCreateLevel, useDeleteLevel, useClassRooms, useCreateClassRoom, useDeleteClassRoom } from "@/hooks/useAcademicApi";
-import { students, teachers } from "@/data/mockData";
+import { useTenantData } from "@/hooks/useTenantData";
 
 export default function LevelsClasses() {
+  // 🔒 Données strictement filtrées par tenant (école courante)
+  const { students, teachers } = useTenantData();
   const { data: levels = [] } = useLevels();
   const { data: classRooms = [] } = useClassRooms();
   const createLevel = useCreateLevel();

@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import DashboardLayout from "@/components/DashboardLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { paymentsApi } from "@/api/paymentsApi";
-import type { Payment, PaymentReceipt, PaymentStatus } from "@/api/types";
+import type { Payment, PaymentReceipt, PaymentStatus, PaymentType } from "@/api/types";
 import { useTenantData } from "@/hooks/useTenantData";
 import { toast } from "sonner";
 import { downloadReceipt, openReceiptPreview, type ReceiptData } from "@/lib/receiptPdf";
@@ -77,7 +77,7 @@ export default function Payments() {
 
   const createPayment = useMutation({
     mutationFn: () => paymentsApi.create({
-      student_id: newStudentId, type: newType as any, label: newLabel,
+      student_id: newStudentId, type: newType as PaymentType, label: newLabel,
       amount: parseFloat(newAmount), due_date: newDueDate,
     }),
     onSuccess: () => {
